@@ -1,11 +1,18 @@
+
 """Integración del cerebro adaptativo con el simulador DEMO.
 
 Solo modifica el portafolio virtual.
 Nunca ejecuta órdenes reales.
 """
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
+from app.config import (
+    ALCISTA_COP_PERCENT,
+    BAJISTA_USDT_PERCENT,
+    MIN_COP_PERCENT,
+    MAX_COP_PERCENT,
+)
 from app.paper_trading import (
     comprar_usdt,
     vender_usdt,
@@ -13,8 +20,19 @@ from app.paper_trading import (
 )
 
 
-OBJETIVO_USDT = Decimal("0.50")
 COMISION_DEMO = Decimal("0.001")
+
+
+def _decimal_config(valor, nombre):
+    try:
+        numero = Decimal(str(valor))
+    except (InvalidOperation, ValueError, TypeError):
+        raise ValueError(f"Configuración inválida: {nombre}") from None
+
+    if not numero.is_finite():
+        raise ValueError(f"Configuración inválida: {nombre}")
+
+    return numero
 
 
 def ejecutar_decision_demo(
@@ -57,14 +75,13 @@ def ejecutar_decision_demo(
 
     try:
         precio = Decimal(str(precio))
-    except Exception as error:
-        raise ValueError("Precio inválido") from error
+    except (InvalidOperation, ValueError, TypeError):
+        raise ValueError("Precio inválido") from None
 
     if not precio.is_finite() or precio <= 0:
         raise ValueError("El precio debe ser positivo y finito")
 
     valoracion = valorar_portafolio(portafolio, precio)
-
     total = valoracion["valor_total_cop"]
 
     if total <= 0:
@@ -78,15 +95,47 @@ def ejecutar_decision_demo(
     valor_usdt = valoracion["valor_usdt_cop"]
     valor_cop = valoracion["cop"]
 
-    porcentaje_usdt = valor_usdt / total
-    porcentaje_cop = valor_cop / total
+    minimo_cop = _decimal_config(
+        MIN_COP_PERCENT, "MIN_COP_PERCENT"
+    )
+    maximo_cop = _decimal_config(
+        MAX_COP_PERCENT, "MAX_COP_PERCENT"
+    )
 
-    # La comisión reduce el valor total después de operar.
-    factor = Decimal("1") - COMISION_DEMO / Decimal("2")
+    objetivo_cop_alcista = _decimal_config(
+        ALCISTA_COP_PERCENT, "ALCISTA_COP_PERCENT"
+    )
+    objetivo_usdt_bajista = _decimal_config(
+        BAJISTA_USDT_PERCENT, "BAJISTA_USDT_PERCENT"
+    )
+
+    if not (
+        Decimal("0") <= minimo_cop <= maximo_cop <= Decimal("1")
+    ):
+        raise ValueError("Los límites de COP son inválidos")
+
+    if not minimo_cop <= objetivo_cop_alcista <= maximo_cop:
+        raise ValueError("Objetivo alcista fuera de los límites")
+
+    if not minimo_cop <= Decimal("1") - objetivo_usdt_bajista <= maximo_cop:
+        raise ValueError("Objetivo bajista fuera de los límites")
+
+    factor_compra = (
+        Decimal("1") - COMISION_DEMO
+        + objetivo_usdt_bajista * COMISION_DEMO
+    )
+
+    factor_venta = (
+        Decimal("1") - COMISION_DEMO
+        + objetivo_cop_alcista * COMISION_DEMO
+    )
+
+    if factor_compra <= 0 or factor_venta <= 0:
+        raise ValueError("Factor de comisión inválido")
 
     if accion == "ACUMULAR_USDT":
         diferencia = (
-            OBJETIVO_USDT * total - valor_usdt
+            objetivo_usdt_bajista * total - valor_usdt
         )
 
         if diferencia <= 0:
@@ -94,7 +143,7 @@ def ejecutar_decision_demo(
             estado = "OBJETIVO_USDT_CUMPLIDO"
 
         else:
-            cantidad_cop = diferencia / factor
+            cantidad_cop = diferencia / factor_compra
 
             comprar_usdt(
                 portafolio,
@@ -108,16 +157,16 @@ def ejecutar_decision_demo(
 
     elif accion == "ACUMULAR_COP":
         diferencia = (
-            OBJETIVO_USDT * total - valor_usdt
+            objetivo_cop_alcista * total - valor_cop
         )
 
-        if diferencia >= 0:
+        if diferencia <= 0:
             operacion = "NINGUNA"
             estado = "OBJETIVO_COP_CUMPLIDO"
 
         else:
-            cantidad_cop = (-diferencia) / factor
-            cantidad_usdt = cantidad_cop / precio
+            valor_usdt_a_vender = diferencia / factor_venta
+            cantidad_usdt = valor_usdt_a_vender / precio
 
             vender_usdt(
                 portafolio,
@@ -134,7 +183,6 @@ def ejecutar_decision_demo(
         estado = "ESPERAR_SENAL"
 
     resultado = valorar_portafolio(portafolio, precio)
-
     nuevo_total = resultado["valor_total_cop"]
 
     if nuevo_total > 0:
