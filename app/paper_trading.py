@@ -1,3 +1,4 @@
+
 """Simulador financiero DEMO de COP GRID AI.
 
 Simula compras y ventas de USDT con COP.
@@ -11,7 +12,7 @@ COMISION_POR_DEFECTO = Decimal("0.001")
 
 
 def convertir_decimal(valor, nombre):
-    """Convierte un valor a Decimal y rechaza entradas inválidas."""
+    """Convierte a Decimal y rechaza entradas inválidas."""
 
     if isinstance(valor, bool):
         raise ValueError(f"{nombre} no puede ser booleano")
@@ -19,12 +20,36 @@ def convertir_decimal(valor, nombre):
     try:
         numero = Decimal(str(valor))
     except (InvalidOperation, ValueError, TypeError):
-        raise ValueError(f"{nombre} no es válido")
+        raise ValueError(f"{nombre} no es válido") from None
 
     if not numero.is_finite():
         raise ValueError(f"{nombre} debe ser finito")
 
     return numero
+
+
+def _validar_portafolio(portafolio):
+    """Valida toda la estructura antes de modificarla."""
+
+    if not isinstance(portafolio, dict):
+        raise ValueError("Portafolio inválido")
+
+    if portafolio.get("modo") != "DEMO":
+        raise ValueError("El portafolio debe estar en modo DEMO")
+
+    if portafolio.get("operaciones_reales") is not False:
+        raise ValueError("Las operaciones reales deben estar deshabilitadas")
+
+    if not isinstance(portafolio.get("historial"), list):
+        raise ValueError("El historial del portafolio debe ser una lista")
+
+    cop = convertir_decimal(portafolio.get("cop"), "COP")
+    usdt = convertir_decimal(portafolio.get("usdt"), "USDT")
+
+    if cop < 0 or usdt < 0:
+        raise ValueError("Los saldos no pueden ser negativos")
+
+    return cop, usdt
 
 
 def crear_portafolio(cop, usdt):
@@ -53,8 +78,7 @@ def comprar_usdt(
 ):
     """Simula la compra de USDT utilizando COP."""
 
-    if not isinstance(portafolio, dict):
-        raise ValueError("Portafolio inválido")
+    saldo_cop, saldo_usdt = _validar_portafolio(portafolio)
 
     precio = convertir_decimal(precio, "Precio")
     cantidad_cop = convertir_decimal(cantidad_cop, "Cantidad COP")
@@ -69,22 +93,24 @@ def comprar_usdt(
     if not Decimal("0") <= comision < Decimal("1"):
         raise ValueError("Comisión fuera de rango")
 
-    if cantidad_cop > portafolio["cop"]:
+    if cantidad_cop > saldo_cop:
         raise ValueError("Saldo COP insuficiente")
 
     usdt_bruto = cantidad_cop / precio
     usdt_neto = usdt_bruto * (Decimal("1") - comision)
 
-    portafolio["cop"] -= cantidad_cop
-    portafolio["usdt"] += usdt_neto
-
-    portafolio["historial"].append({
+    # Preparar el registro antes de modificar el portafolio.
+    operacion = {
         "tipo": "COMPRA_USDT",
         "precio": precio,
         "cop_utilizados": cantidad_cop,
         "usdt_recibidos": usdt_neto,
         "comision": comision,
-    })
+    }
+
+    portafolio["cop"] = saldo_cop - cantidad_cop
+    portafolio["usdt"] = saldo_usdt + usdt_neto
+    portafolio["historial"].append(operacion)
 
     return portafolio
 
@@ -97,8 +123,7 @@ def vender_usdt(
 ):
     """Simula la venta de USDT para recibir COP."""
 
-    if not isinstance(portafolio, dict):
-        raise ValueError("Portafolio inválido")
+    saldo_cop, saldo_usdt = _validar_portafolio(portafolio)
 
     precio = convertir_decimal(precio, "Precio")
     cantidad_usdt = convertir_decimal(cantidad_usdt, "Cantidad USDT")
@@ -113,43 +138,44 @@ def vender_usdt(
     if not Decimal("0") <= comision < Decimal("1"):
         raise ValueError("Comisión fuera de rango")
 
-    if cantidad_usdt > portafolio["usdt"]:
+    if cantidad_usdt > saldo_usdt:
         raise ValueError("Saldo USDT insuficiente")
 
     cop_brutos = cantidad_usdt * precio
     cop_netos = cop_brutos * (Decimal("1") - comision)
 
-    portafolio["usdt"] -= cantidad_usdt
-    portafolio["cop"] += cop_netos
-
-    portafolio["historial"].append({
+    # Preparar el registro antes de modificar el portafolio.
+    operacion = {
         "tipo": "VENTA_USDT",
         "precio": precio,
         "usdt_utilizados": cantidad_usdt,
         "cop_recibidos": cop_netos,
         "comision": comision,
-    })
+    }
+
+    portafolio["usdt"] = saldo_usdt - cantidad_usdt
+    portafolio["cop"] = saldo_cop + cop_netos
+    portafolio["historial"].append(operacion)
 
     return portafolio
 
 
 def valorar_portafolio(portafolio, precio):
-    """Calcula el valor total del portafolio expresado en COP."""
+    """Calcula el valor total expresado en COP."""
 
-    if not isinstance(portafolio, dict):
-        raise ValueError("Portafolio inválido")
+    saldo_cop, saldo_usdt = _validar_portafolio(portafolio)
 
     precio = convertir_decimal(precio, "Precio")
 
     if precio <= 0:
         raise ValueError("El precio debe ser mayor que cero")
 
-    valor_usdt = portafolio["usdt"] * precio
-    valor_total = portafolio["cop"] + valor_usdt
+    valor_usdt = saldo_usdt * precio
+    valor_total = saldo_cop + valor_usdt
 
     return {
-        "cop": portafolio["cop"],
-        "usdt": portafolio["usdt"],
+        "cop": saldo_cop,
+        "usdt": saldo_usdt,
         "valor_usdt_cop": valor_usdt,
         "valor_total_cop": valor_total,
         "modo": "DEMO",
