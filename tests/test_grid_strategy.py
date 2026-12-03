@@ -218,3 +218,36 @@ def test_no_repite_venta_en_el_mismo_nivel():
     assert primera["operacion"] == "VENTA_USDT_GRID_DEMO"
     assert segunda["operacion"] == "NINGUNA"
     assert len(portafolio["historial"]) == 1
+
+def test_compra_no_supera_limite_minimo_con_comision():
+    portafolio = crear_portafolio(500000, 125)
+
+    resultado = ejecutar_grid_demo(
+        portafolio,
+        precio=3900,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+
+    assert resultado["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert resultado["porcentaje_cop"] >= Decimal("0.40")
+    assert resultado["porcentaje_cop"] <= Decimal("0.60")
+
+def test_venta_no_supera_limite_maximo_con_comision():
+    portafolio = crear_portafolio(500000, 125)
+
+    resultado = ejecutar_grid_demo(
+        portafolio,
+        precio=4100,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+
+    assert resultado["operacion"] == "VENTA_USDT_GRID_DEMO"
+    assert resultado["porcentaje_cop"] >= Decimal("0.40")
+    assert resultado["porcentaje_cop"] <= Decimal("0.60")
+
