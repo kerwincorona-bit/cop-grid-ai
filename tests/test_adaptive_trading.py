@@ -1,0 +1,184 @@
+from decimal import Decimal
+
+import pytest
+
+from app.paper_trading import crear_portafolio
+from app.adaptive_trading import ejecutar_decision_demo
+
+
+def crear_decision(accion):
+    return {
+        "accion": accion,
+        "modo": "DEMO",
+        "operaciones_reales": False,
+    }
+
+
+def test_acumula_usdt_hasta_objetivo_50_50():
+    portafolio = crear_portafolio(
+        750000,
+        Decimal("62.5"),
+    )
+
+    resultado = ejecutar_decision_demo(
+        portafolio,
+        crear_decision("ACUMULAR_USDT"),
+        4000,
+    )
+
+    assert resultado["operacion"] == "COMPRA_USDT_DEMO"
+    assert abs(
+        resultado["porcentaje_usdt"] - Decimal("0.50")
+    ) < Decimal("0.0000000001")
+
+    assert resultado["modo"] == "DEMO"
+    assert resultado["operaciones_reales"] is False
+
+
+def test_acumula_cop_hasta_objetivo_50_50():
+    portafolio = crear_portafolio(
+        250000,
+        Decimal("187.5"),
+    )
+
+    resultado = ejecutar_decision_demo(
+        portafolio,
+        crear_decision("ACUMULAR_COP"),
+        4000,
+    )
+
+    assert resultado["operacion"] == "VENTA_USDT_DEMO"
+    assert abs(
+        resultado["porcentaje_cop"] - Decimal("0.50")
+    ) < Decimal("0.0000000001")
+
+    assert resultado["modo"] == "DEMO"
+    assert resultado["operaciones_reales"] is False
+
+
+def test_no_compra_si_ya_esta_equilibrado():
+    portafolio = crear_portafolio(
+        500000,
+        Decimal("125"),
+    )
+
+    resultado = ejecutar_decision_demo(
+        portafolio,
+        crear_decision("ACUMULAR_USDT"),
+        4000,
+    )
+
+    assert resultado["operacion"] == "NINGUNA"
+    assert resultado["estado"] == "OBJETIVO_USDT_CUMPLIDO"
+    assert len(portafolio["historial"]) == 0
+
+
+def test_no_vende_si_ya_esta_equilibrado():
+    portafolio = crear_portafolio(
+        500000,
+        Decimal("125"),
+    )
+
+    resultado = ejecutar_decision_demo(
+        portafolio,
+        crear_decision("ACUMULAR_COP"),
+        4000,
+    )
+
+    assert resultado["operacion"] == "NINGUNA"
+    assert resultado["estado"] == "OBJETIVO_COP_CUMPLIDO"
+    assert len(portafolio["historial"]) == 0
+
+
+@pytest.mark.parametrize(
+    "accion",
+    [
+        "GRID_DEMO",
+        "ESPERAR",
+    ],
+)
+def test_no_opera_en_grid_ni_espera(accion):
+    portafolio = crear_portafolio(
+        750000,
+        Decimal("62.5"),
+    )
+
+    resultado = ejecutar_decision_demo(
+        portafolio,
+        crear_decision(accion),
+        4000,
+    )
+
+    assert resultado["operacion"] == "NINGUNA"
+    assert resultado["estado"] == "ESPERAR_SENAL"
+    assert len(portafolio["historial"]) == 0
+
+
+def test_rechaza_portafolio_no_demo():
+    portafolio = crear_portafolio(500000, 125)
+    portafolio["modo"] = "REAL"
+
+    with pytest.raises(ValueError):
+        ejecutar_decision_demo(
+            portafolio,
+            crear_decision("ACUMULAR_USDT"),
+            4000,
+        )
+
+
+def test_rechaza_decision_no_demo():
+    portafolio = crear_portafolio(500000, 125)
+
+    decision = crear_decision("ACUMULAR_USDT")
+    decision["operaciones_reales"] = True
+
+    with pytest.raises(ValueError):
+        ejecutar_decision_demo(
+            portafolio,
+            decision,
+            4000,
+        )
+
+
+def test_rechaza_accion_desconocida():
+    portafolio = crear_portafolio(500000, 125)
+
+    with pytest.raises(ValueError):
+        ejecutar_decision_demo(
+            portafolio,
+            crear_decision("OPERAR_REAL"),
+            4000,
+        )
+
+
+@pytest.mark.parametrize(
+    "precio",
+    [
+        0,
+        -1,
+        "incorrecto",
+        True,
+    ],
+)
+def test_rechaza_precio_invalido(precio):
+    portafolio = crear_portafolio(500000, 125)
+
+    with pytest.raises(ValueError):
+        ejecutar_decision_demo(
+            portafolio,
+            crear_decision("ACUMULAR_USDT"),
+            precio,
+        )
+
+
+def test_no_opera_sin_capital():
+    portafolio = crear_portafolio(0, 0)
+
+    resultado = ejecutar_decision_demo(
+        portafolio,
+        crear_decision("ACUMULAR_USDT"),
+        4000,
+    )
+
+    assert resultado["estado"] == "SIN_CAPITAL"
+    assert resultado["operacion"] == "NINGUNA"
