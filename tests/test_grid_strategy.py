@@ -251,3 +251,67 @@ def test_venta_no_supera_limite_maximo_con_comision():
     assert resultado["porcentaje_cop"] >= Decimal("0.40")
     assert resultado["porcentaje_cop"] <= Decimal("0.60")
 
+import app.grid_strategy as grid_strategy
+
+
+def test_ejecuta_grid_automatico_con_rango_binance(monkeypatch):
+    llamadas = {}
+
+    def rango_falso(**kwargs):
+        llamadas.update(kwargs)
+
+        return {
+            "limite_inferior": Decimal("3800"),
+            "limite_superior": Decimal("4200"),
+            "nivel_compra": Decimal("3900"),
+            "nivel_venta": Decimal("4100"),
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
+
+    monkeypatch.setattr(
+        grid_strategy,
+        "obtener_rango_grid_binance",
+        rango_falso,
+    )
+
+    portafolio = crear_portafolio(500000, 125)
+
+    resultado = grid_strategy.ejecutar_grid_automatico_demo(
+        portafolio,
+        precio=3900,
+    )
+
+    assert llamadas["simbolo"] == "USDTCOP"
+    assert llamadas["intervalo"] == "1h"
+    assert llamadas["limite"] == 100
+    assert resultado["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert resultado["modo"] == "DEMO"
+    assert resultado["operaciones_reales"] is False
+    assert resultado["rango_grid"]["nivel_compra"] == Decimal("3900")
+
+
+def test_grid_automatico_no_modifica_portafolio_si_falla_rango(
+    monkeypatch,
+):
+    def rango_fallido(**kwargs):
+        raise RuntimeError("Error simulado de Binance")
+
+    monkeypatch.setattr(
+        grid_strategy,
+        "obtener_rango_grid_binance",
+        rango_fallido,
+    )
+
+    portafolio = crear_portafolio(500000, 125)
+    historial_original = portafolio["historial"].copy()
+
+    with pytest.raises(RuntimeError):
+        grid_strategy.ejecutar_grid_automatico_demo(
+            portafolio,
+            precio=3900,
+        )
+
+    assert portafolio["historial"] == historial_original
+
+
