@@ -1,4 +1,6 @@
 
+
+from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
@@ -7,14 +9,16 @@ from app.market_analysis import analizar_mercado
 
 
 def crear_vela(open_time, close_time, precio="4000"):
+    valor = Decimal(precio)
+
     return {
         "open_time": open_time,
         "close_time": close_time,
-        "open": precio,
-        "high": precio,
-        "low": precio,
-        "close": precio,
-        "volume": "1",
+        "open": valor,
+        "high": valor,
+        "low": valor,
+        "close": valor,
+        "volume": Decimal("1"),
     }
 
 
@@ -47,7 +51,7 @@ def test_analiza_velas_cerradas(
     assert resultado["operaciones_reales"] is False
 
     mock_clasificar.assert_called_once_with(
-        [4000, 4010]
+        [Decimal("4000"), Decimal("4010")]
     )
 
 
@@ -135,7 +139,7 @@ def test_descarta_ultima_vela_abierta(
     assert resultado["velas_analizadas"] == 1
 
     mock_clasificar.assert_called_once_with(
-        [4000]
+        [Decimal("4000")]
     )
 
 
