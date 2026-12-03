@@ -1,13 +1,13 @@
-
 from fastapi import FastAPI, HTTPException
 
 from app.market_analysis import analizar_mercado
+from app.decision_engine import generar_decision
 
 
 app = FastAPI(
     title="COP GRID AI",
     description="Bot adaptativo para el mercado USDTCOP",
-    version="0.2.0"
+    version="0.3.0"
 )
 
 
@@ -17,7 +17,8 @@ def inicio():
         "proyecto": "COP GRID AI",
         "estado": "Activo",
         "modo": "DEMO",
-        "mensaje": "Sistema en construcción"
+        "operaciones_reales": False,
+        "mensaje": "Sistema adaptativo en construcción"
     }
 
 
@@ -25,6 +26,7 @@ def inicio():
 def salud():
     return {
         "estado": "correcto",
+        "modo": "DEMO",
         "operaciones_reales": False
     }
 
@@ -38,12 +40,17 @@ def analisis():
             limite=100,
         )
 
+        decision = generar_decision(
+            resultado["analisis"]
+        )
+
         return {
             "proyecto": "COP GRID AI",
             "modo": "DEMO",
             "operaciones_reales": False,
-            "mensaje": "Análisis de mercado completado",
+            "mensaje": "Análisis y decisión completados",
             "resultado": resultado,
+            "decision": decision,
         }
 
     except (ValueError, RuntimeError) as error:
