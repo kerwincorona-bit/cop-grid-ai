@@ -1,8 +1,4 @@
-"""Almacenamiento persistente de portafolios DEMO con SQLite.
-
-Guarda y recupera saldos, historial y estado GRID.
-No almacena credenciales ni ejecuta operaciones reales.
-"""
+"""Almacenamiento persistente de portafolios DEMO con SQLite."""
 
 import json
 import sqlite3
@@ -14,8 +10,6 @@ DB_PATH = Path("data/cop_grid_demo.db")
 
 
 def _conectar(ruta_db):
-    """Abre la base de datos y crea la tabla si no existe."""
-
     ruta = Path(ruta_db)
     ruta.parent.mkdir(parents=True, exist_ok=True)
 
@@ -34,8 +28,6 @@ def _conectar(ruta_db):
 
 
 def _serializar(valor):
-    """Convierte Decimal y estructuras compatibles a JSON."""
-
     if isinstance(valor, Decimal):
         return str(valor)
 
@@ -45,8 +37,6 @@ def _serializar(valor):
 
 
 def guardar_portafolio(portafolio, portafolio_id, ruta_db=DB_PATH):
-    """Guarda un portafolio DEMO de forma persistente."""
-
     if not isinstance(portafolio, dict):
         raise ValueError("Portafolio inválido")
 
@@ -88,8 +78,6 @@ def guardar_portafolio(portafolio, portafolio_id, ruta_db=DB_PATH):
 
 
 def cargar_portafolio(portafolio_id, ruta_db=DB_PATH):
-    """Recupera un portafolio DEMO desde SQLite."""
-
     if not isinstance(portafolio_id, str) or not portafolio_id.strip():
         raise ValueError("Identificador inválido")
 
@@ -102,22 +90,17 @@ def cargar_portafolio(portafolio_id, ruta_db=DB_PATH):
     if fila is None:
         raise ValueError("Portafolio no encontrado")
 
-    portafolio = json.loads(
-        fila[0],
-        parse_float=Decimal,
-        parse_int=Decimal,
-    )
+    portafolio = json.loads(fila[0])
 
-    # Restaurar como Decimal los valores financieros guardados como texto.
-    for campo in ("cop", "usdt"):
-        portafolio[campo] = Decimal(portafolio[campo])
+    portafolio["cop"] = Decimal(portafolio["cop"])
+    portafolio["usdt"] = Decimal(portafolio["usdt"])
 
     for operacion in portafolio["historial"]:
         for campo, valor in operacion.items():
             if campo != "tipo" and isinstance(valor, str):
                 try:
                     operacion[campo] = Decimal(valor)
-                except Exception:
+                except (ValueError, ArithmeticError):
                     pass
 
     if (
