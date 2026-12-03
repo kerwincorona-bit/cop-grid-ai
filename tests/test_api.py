@@ -1,0 +1,121 @@
+
+from decimal import Decimal
+
+from fastapi.testclient import TestClient
+
+import app.main as main
+
+
+client = TestClient(main.app)
+
+
+def test_inicio():
+    respuesta = client.get("/")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["proyecto"] == "COP GRID AI"
+    assert respuesta.json()["operaciones_reales"] is False
+
+
+def test_salud():
+    respuesta = client.get("/salud")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["estado"] == "correcto"
+    assert respuesta.json()["operaciones_reales"] is False
+
+
+def test_analisis(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "analizar_mercado",
+        lambda **kwargs: {
+            "analisis": {"regimen": "LATERAL"}
+        },
+    )
+
+    monkeypatch.setattr(
+        main,
+        "generar_decision",
+        lambda analisis: {"accion": "GRID_DEMO"},
+    )
+
+    respuesta = client.get("/analisis")
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["decision"]["accion"] == "GRID_DEMO"
+    assert respuesta.json()["operaciones_reales"] is False
+
+
+def test_simular_demo(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "analizar_mercado",
+        lambda **kwargs: {
+            "analisis": {"regimen": "LATERAL"}
+        },
+    )
+
+    monkeypatch.setattr(
+        main,
+        "obtener_precio_cerrado",
+        lambda: Decimal("4000"),
+    )
+
+    monkeypatch.setattr(
+        main,
+        "generar_decision",
+        lambda analisis: {"accion": "GRID_DEMO"},
+    )
+
+    monkeypatch.setattr(
+        main,
+        "crear_portafolio",
+        lambda **kwargs: {
+            "cop": kwargs["cop"],
+            "usdt": kwargs["usdt"],
+        },
+    )
+
+    monkeypatch.setattr(
+        main,
+        "ejecutar_decision_demo",
+        lambda **kwargs: {"estado": "simulado"},
+    )
+
+    respuesta = client.post(
+        "/simular",
+        json={
+            "cop": "500000",
+            "usdt_valor_cop": "500000",
+        },
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["modo"] == "DEMO"
+    assert respuesta.json()["operaciones_reales"] is False
+    assert respuesta.json()["simulacion"]["estado"] == "simulado"
+
+
+def test_simular_rechaza_saldo_negativo():
+    respuesta = client.post(
+        "/simular",
+        json={
+            "cop": "-100",
+            "usdt_valor_cop": "500000",
+        },
+    )
+
+    assert respuesta.status_code == 503
+
+
+def test_simular_rechaza_portafolio_vacio():
+    respuesta = client.post(
+        "/simular",
+        json={
+            "cop": "0",
+            "usdt_valor_cop": "0",
+        },
+    )
+
+    assert respuesta.status_code == 503
