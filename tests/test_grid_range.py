@@ -114,3 +114,58 @@ def test_rechaza_tiempos_duplicados():
 
     with pytest.raises(ValueError):
         calcular_rango_grid(velas, 100000)
+
+import app.grid_range as grid_range
+
+
+def test_obtener_rango_grid_binance(monkeypatch):
+    velas = crear_velas()
+    llamadas = {}
+
+    def obtener_velas_falsa(**kwargs):
+        llamadas.update(kwargs)
+        return velas
+
+    monkeypatch.setattr(
+        grid_range,
+        "obtener_velas",
+        obtener_velas_falsa,
+    )
+
+    monkeypatch.setattr(
+        grid_range.time,
+        "time_ns",
+        lambda: 100_000_000_000,
+    )
+
+    resultado = grid_range.obtener_rango_grid_binance()
+
+    assert llamadas["simbolo"] == "USDTCOP"
+    assert llamadas["intervalo"] == "1h"
+    assert llamadas["limite"] == 100
+
+    assert resultado["limite_inferior"] == Decimal("90")
+    assert resultado["limite_superior"] == Decimal("130")
+    assert resultado["simbolo"] == "USDTCOP"
+    assert resultado["intervalo"] == "1h"
+    assert resultado["fuente"] == "BINANCE_PUBLICA"
+    assert resultado["modo"] == "DEMO"
+    assert resultado["operaciones_reales"] is False
+
+
+def test_binance_grid_rechaza_historial_insuficiente(monkeypatch):
+    monkeypatch.setattr(
+        grid_range,
+        "obtener_velas",
+        lambda **kwargs: crear_velas(19),
+    )
+
+    monkeypatch.setattr(
+        grid_range.time,
+        "time_ns",
+        lambda: 100_000_000_000,
+    )
+
+    with pytest.raises(ValueError):
+        grid_range.obtener_rango_grid_binance()
+
