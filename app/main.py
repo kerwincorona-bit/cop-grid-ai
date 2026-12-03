@@ -10,6 +10,7 @@ from app.market_data import obtener_velas
 from app.decision_engine import generar_decision
 from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
+from app.grid_strategy import ejecutar_grid_automatico_demo
 
 
 app = FastAPI(
