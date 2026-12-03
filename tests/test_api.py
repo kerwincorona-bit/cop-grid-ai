@@ -119,3 +119,47 @@ def test_simular_rechaza_portafolio_vacio():
     )
 
     assert respuesta.status_code == 503
+def test_simular_grid_demo(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "obtener_precio_cerrado",
+        lambda: Decimal("3900"),
+    )
+
+    monkeypatch.setattr(
+        main,
+        "crear_portafolio",
+        lambda **kwargs: {
+            "cop": kwargs["cop"],
+            "usdt": kwargs["usdt"],
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        },
+    )
+
+    monkeypatch.setattr(
+        main,
+        "ejecutar_grid_automatico_demo",
+        lambda **kwargs: {
+            "estado": "COMPRA_SIMULADA",
+            "operacion": "COMPRA_USDT_GRID_DEMO",
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        },
+    )
+
+    respuesta = client.post(
+        "/simular/grid",
+        json={
+            "cop": "500000",
+            "usdt_valor_cop": "500000",
+        },
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["modo"] == "DEMO"
+    assert respuesta.json()["operaciones_reales"] is False
+    assert (
+        respuesta.json()["simulacion"]["operacion"]
+        == "COMPRA_USDT_GRID_DEMO"
+    )
