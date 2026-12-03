@@ -163,3 +163,53 @@ def test_simular_grid_demo(monkeypatch):
         respuesta.json()["simulacion"]["operacion"]
         == "COMPRA_USDT_GRID_DEMO"
     )
+def test_simular_grid_rechaza_saldo_negativo():
+    respuesta = client.post(
+        "/simular/grid",
+        json={
+            "cop": "-100",
+            "usdt_valor_cop": "500000",
+        },
+    )
+
+    assert respuesta.status_code == 503
+
+
+def test_simular_grid_rechaza_portafolio_vacio():
+    respuesta = client.post(
+        "/simular/grid",
+        json={
+            "cop": "0",
+            "usdt_valor_cop": "0",
+        },
+    )
+
+    assert respuesta.status_code == 503
+
+
+def test_simular_grid_maneja_error_del_motor(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "obtener_precio_cerrado",
+        lambda: Decimal("3900"),
+    )
+
+    def error_grid(**kwargs):
+        raise RuntimeError("Error simulado al obtener el rango")
+
+    monkeypatch.setattr(
+        main,
+        "ejecutar_grid_automatico_demo",
+        error_grid,
+    )
+
+    respuesta = client.post(
+        "/simular/grid",
+        json={
+            "cop": "500000",
+            "usdt_valor_cop": "500000",
+        },
+    )
+
+    assert respuesta.status_code == 503
+    assert "Error simulado" in respuesta.json()["detail"]
