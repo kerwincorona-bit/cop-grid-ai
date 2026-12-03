@@ -43,13 +43,13 @@ def _consultar(endpoint, parametros):
             timeout=TIMEOUT,
         )
         respuesta.raise_for_status()
-        datos = respuesta.json()
-
     except requests.RequestException as error:
         raise RuntimeError(
             "No se pudo conectar con Binance"
         ) from error
 
+    try:
+        datos = respuesta.json()
     except ValueError as error:
         raise RuntimeError(
             "Binance devolvió una respuesta JSON inválida"
@@ -82,6 +82,32 @@ def _a_decimal(valor, nombre):
     return numero
 
 
+def _a_entero(valor, nombre):
+    if isinstance(valor, bool):
+        raise RuntimeError(
+            f"Binance devolvió un valor inválido para {nombre}"
+        )
+
+    try:
+        numero = int(valor)
+    except (ValueError, TypeError, OverflowError):
+        raise RuntimeError(
+            f"Binance devolvió un valor inválido para {nombre}"
+        ) from None
+
+    if isinstance(valor, float) and not valor.is_integer():
+        raise RuntimeError(
+            f"Binance devolvió un valor inválido para {nombre}"
+        )
+
+    if isinstance(valor, str) and str(numero) != valor.strip():
+        raise RuntimeError(
+            f"Binance devolvió un valor inválido para {nombre}"
+        )
+
+    return numero
+
+
 def obtener_info_simbolo(simbolo="USDTCOP"):
     """Consulta las reglas y el estado del símbolo en Binance Spot."""
 
@@ -92,12 +118,18 @@ def obtener_info_simbolo(simbolo="USDTCOP"):
         {"symbol": simbolo},
     )
 
+    if not isinstance(datos, dict):
+        raise RuntimeError("Binance devolvió información inválida")
+
     simbolos = datos.get("symbols")
 
     if not isinstance(simbolos, list) or not simbolos:
         raise RuntimeError("Binance no encontró el símbolo")
 
     informacion = simbolos[0]
+
+    if not isinstance(informacion, dict):
+        raise RuntimeError("La información del símbolo es inválida")
 
     if informacion.get("symbol") != simbolo:
         raise RuntimeError("Binance devolvió otro símbolo")
@@ -121,6 +153,9 @@ def obtener_precio_actual(simbolo="USDTCOP"):
         {"symbol": simbolo},
     )
 
+    if not isinstance(datos, dict):
+        raise RuntimeError("Binance devolvió un precio inválido")
+
     if datos.get("symbol") != simbolo:
         raise RuntimeError("Binance devolvió otro símbolo")
 
@@ -141,7 +176,10 @@ def obtener_velas(
 
     simbolo = _validar_simbolo(simbolo)
 
-    if intervalo not in INTERVALOS_VALIDOS:
+    if (
+        not isinstance(intervalo, str)
+        or intervalo not in INTERVALOS_VALIDOS
+    ):
         raise ValueError("Intervalo de velas no válido")
 
     if (
@@ -160,43 +198,72 @@ def obtener_velas(
         },
     )
 
+    if not isinstance(datos, list):
+        raise RuntimeError("Binance devolvió una lista de velas inválida")
+
     velas = []
 
     for fila in datos:
         if not isinstance(fila, list) or len(fila) < 11:
             raise RuntimeError("Binance devolvió una vela incompleta")
 
-        try:
-            vela = {
-                "open_time": int(fila[0]),
-                "open": _a_decimal(fila[1], "open"),
-                "high": _a_decimal(fila[2], "high"),
-                "low": _a_decimal(fila[3], "low"),
-                "close": _a_decimal(fila[4], "close"),
-                "volume": _a_decimal(fila[5], "volume"),
-                "close_time": int(fila[6]),
-                "quote_volume": _a_decimal(fila[7], "quote_volume"),
-                "trades": int(fila[8]),
-                "taker_buy_base_volume": _a_decimal(fila[9], "taker_buy_base_volume"),
-                "taker_buy_quote_volume": _a_decimal(fila[10], "taker_buy_quote_volume"),
-            }
-        except (ValueError, TypeError, OverflowError):
-            raise RuntimeError(
-                "Binance devolvió datos de vela inválidos"
-            ) from None
+        vela = {
+            "open_time": _a_entero(fila[0], "open_time"),
+            "open": _a_decimal(fila[1], "open"),
+            "high": _a_decimal(fila[2], "high"),
+            "low": _a_decimal(fila[3], "low"),
+            "close": _a_decimal(fila[4], "close"),
+            "volume": _a_decimal(fila[5], "volume"),
+            "close_time": _a_entero(fila[6], "close_time"),
+            "quote_volume": _a_decimal(fila[7], "quote_volume"),
+            "trades": _a_entero(fila[8], "trades"),
+            "taker_buy_base_volume": _a_decimal(
+                fila[9], "taker_buy_base_volume"
+            ),
+            "taker_buy_quote_volume": _a_decimal(
+                fila[10], "taker_buy_quote_volume"
+            ),
+        }
+
+        precios = (
+            vela["open"],
+            vela["high"],
+            vela["low"],
+            vela["close"],
+        )
+
+        if any(precio <= 0 for precio in precios):
+            raise RuntimeError("La vela contiene precios no válidos")
 
         if (
-            vela["open"] <= 0
-            or vela["high"] <= 0
-            or vela["low"] <= 0
-            or vela["close"] <= 0
-            or vela["volume"] < 0
+            vela["high"] < max(precios)
+            or vela["low"] > min(precios)
         ):
-            raise RuntimeError("La vela contiene valores no válidos")
+            raise RuntimeError("La vela tiene máximos o mínimos incoherentes")
 
-        if vela["high"] < vela["low"]:
-            raise RuntimeError("La vela tiene máximos y mínimos inválidos")
+        volumenes = (
+            vela["volume"],
+            vela["quote_volume"],
+            vela["taker_buy_base_volume"],
+            vela["taker_buy_quote_volume"],
+        )
+
+        if any(volumen < 0 for volumen in volumenes):
+            raise RuntimeError("La vela contiene volúmenes negativos")
+
+        if (
+            vela["taker_buy_base_volume"] > vela["volume"]
+            or vela["taker_buy_quote_volume"] > vela["quote_volume"]
+        ):
+            raise RuntimeError("La vela contiene volúmenes incoherentes")
+
+        if vela["open_time"] < 0 or vela["close_time"] < vela["open_time"]:
+            raise RuntimeError("La vela contiene tiempos inválidos")
+
+        if vela["trades"] < 0:
+            raise RuntimeError("La vela contiene un número de operaciones inválido")
 
         velas.append(vela)
 
     return velas
+
