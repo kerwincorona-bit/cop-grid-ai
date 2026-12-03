@@ -76,8 +76,8 @@ def test_no_opera_fuera_del_rango(precio):
 
 
 def test_no_compra_si_cop_esta_en_limite_minimo():
-    # 40% COP y 60% USDT.
-    portafolio = crear_portafolio(400000, 150)
+    # 40% COP y 60% USDT exactamente a 3900.
+    portafolio = crear_portafolio(390000, 150)
 
     resultado = ejecutar_grid_demo(
         portafolio,
@@ -93,8 +93,8 @@ def test_no_compra_si_cop_esta_en_limite_minimo():
 
 
 def test_no_vende_si_cop_esta_en_limite_maximo():
-    # 60% COP y 40% USDT.
-    portafolio = crear_portafolio(600000, 100)
+    # 60% COP y 40% USDT exactamente a 4100.
+    portafolio = crear_portafolio(615000, 100)
 
     resultado = ejecutar_grid_demo(
         portafolio,
