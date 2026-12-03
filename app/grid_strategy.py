@@ -7,10 +7,16 @@ No se conecta a Binance ni ejecuta órdenes reales.
 
 from decimal import Decimal, InvalidOperation
 
-from app.paper_trading import comprar_usdt, vender_usdt, valorar_portafolio
+from app.paper_trading import (
+    comprar_usdt,
+    vender_usdt,
+    valorar_portafolio,
+)
 
 
 COMISION_GRID = Decimal("0.001")
+MINIMO_COP = Decimal("0.40")
+MAXIMO_COP = Decimal("0.60")
 
 
 def _decimal(valor, nombre):
@@ -82,14 +88,12 @@ def ejecutar_grid_demo(
         }
 
     porcentaje_cop = valoracion["cop"] / total
-    minimo_cop = Decimal("0.40")
-    maximo_cop = Decimal("0.60")
 
     operacion = "NINGUNA"
     estado = "SIN_NIVEL_ACTIVADO"
 
-    if precio <= compra and porcentaje_cop > minimo_cop:
-        margen = porcentaje_cop - minimo_cop
+    if precio <= compra and porcentaje_cop > MINIMO_COP:
+        margen = porcentaje_cop - MINIMO_COP
         cantidad_cop = min(
             valoracion["cop"] * Decimal("0.10"),
             total * margen,
@@ -105,8 +109,8 @@ def ejecutar_grid_demo(
             operacion = "COMPRA_USDT_GRID_DEMO"
             estado = "COMPRA_SIMULADA"
 
-    elif precio >= venta and porcentaje_cop < maximo_cop:
-        margen = maximo_cop - porcentaje_cop
+    elif precio >= venta and porcentaje_cop < MAXIMO_COP:
+        margen = MAXIMO_COP - porcentaje_cop
         cantidad_usdt = min(
             valoracion["usdt"] * Decimal("0.10"),
             total * margen / precio,
