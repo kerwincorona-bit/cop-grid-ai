@@ -168,3 +168,28 @@ def test_rechaza_niveles_invertidos():
             4100,
             3900,
         )
+
+def test_no_repite_compra_en_el_mismo_nivel():
+    portafolio = crear_portafolio(500000, 125)
+
+    primera = ejecutar_grid_demo(
+        portafolio,
+        precio=3900,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+
+    segunda = ejecutar_grid_demo(
+        portafolio,
+        precio=3900,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+
+    assert primera["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert segunda["operacion"] == "NINGUNA"
+    assert len(portafolio["historial"]) == 1
