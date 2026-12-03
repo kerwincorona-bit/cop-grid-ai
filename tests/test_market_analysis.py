@@ -1,5 +1,4 @@
 
-
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -22,36 +21,45 @@ def crear_vela(open_time, close_time, precio="4000"):
     }
 
 
+def crear_velas_cerradas(cantidad=21):
+    return [
+        crear_vela(
+            i * 2000,
+            i * 2000 + 999,
+            str(4000 + i),
+        )
+        for i in range(cantidad)
+    ]
+
+
 @patch("app.market_analysis.clasificar_regimen")
 @patch("app.market_analysis.obtener_velas")
 def test_analiza_velas_cerradas(
     mock_velas,
     mock_clasificar,
 ):
-    mock_velas.return_value = [
-        crear_vela(1000, 1999, "4000"),
-        crear_vela(2000, 2999, "4010"),
-    ]
+    mock_velas.return_value = crear_velas_cerradas(21)
 
     mock_clasificar.return_value = {
         "regimen": "ALCISTA"
     }
 
-    with patch(
-        "app.market_analysis.datetime"
-    ) as mock_datetime:
-        mock_datetime.now.return_value.timestamp.return_value = 10
+    with patch("app.market_analysis.datetime") as mock_datetime:
+        mock_datetime.now.return_value.timestamp.return_value = 1000
 
         resultado = analizar_mercado()
 
     assert resultado["simbolo"] == "USDTCOP"
     assert resultado["intervalo"] == "1h"
-    assert resultado["velas_analizadas"] == 2
+    assert resultado["velas_analizadas"] == 21
     assert resultado["analisis"]["regimen"] == "ALCISTA"
     assert resultado["operaciones_reales"] is False
 
     mock_clasificar.assert_called_once_with(
-        [Decimal("4000"), Decimal("4010")]
+        [
+            Decimal(str(4000 + i))
+            for i in range(21)
+        ]
     )
 
 
@@ -67,6 +75,7 @@ def test_rechaza_respuesta_vacia(mock_velas):
     "limite",
     [
         0,
+        20,
         1001,
         True,
         2.5,
@@ -105,9 +114,7 @@ def test_rechaza_vela_futura(mock_velas):
         crear_vela(20000, 30000),
     ]
 
-    with patch(
-        "app.market_analysis.datetime"
-    ) as mock_datetime:
+    with patch("app.market_analysis.datetime") as mock_datetime:
         mock_datetime.now.return_value.timestamp.return_value = 10
 
         with pytest.raises(RuntimeError):
@@ -120,26 +127,34 @@ def test_descarta_ultima_vela_abierta(
     mock_velas,
     mock_clasificar,
 ):
-    mock_velas.return_value = [
-        crear_vela(1000, 1999, "4000"),
-        crear_vela(2000, 12000, "4050"),
-    ]
+    velas = crear_velas_cerradas(21)
+
+    velas.append(
+        crear_vela(
+            50000,
+            1_000_000,
+            "4050",
+        )
+    )
+
+    mock_velas.return_value = velas
 
     mock_clasificar.return_value = {
         "regimen": "LATERAL"
     }
 
-    with patch(
-        "app.market_analysis.datetime"
-    ) as mock_datetime:
-        mock_datetime.now.return_value.timestamp.return_value = 10
+    with patch("app.market_analysis.datetime") as mock_datetime:
+        mock_datetime.now.return_value.timestamp.return_value = 1000
 
         resultado = analizar_mercado()
 
-    assert resultado["velas_analizadas"] == 1
+    assert resultado["velas_analizadas"] == 21
 
     mock_clasificar.assert_called_once_with(
-        [Decimal("4000")]
+        [
+            Decimal(str(4000 + i))
+            for i in range(21)
+        ]
     )
 
 
@@ -149,10 +164,19 @@ def test_no_hay_velas_cerradas(mock_velas):
         crear_vela(1000, 12000),
     ]
 
-    with patch(
-        "app.market_analysis.datetime"
-    ) as mock_datetime:
+    with patch("app.market_analysis.datetime") as mock_datetime:
         mock_datetime.now.return_value.timestamp.return_value = 10
+
+        with pytest.raises(RuntimeError):
+            analizar_mercado()
+
+
+@patch("app.market_analysis.obtener_velas")
+def test_rechaza_menos_de_21_velas_cerradas(mock_velas):
+    mock_velas.return_value = crear_velas_cerradas(20)
+
+    with patch("app.market_analysis.datetime") as mock_datetime:
+        mock_datetime.now.return_value.timestamp.return_value = 1000
 
         with pytest.raises(RuntimeError):
             analizar_mercado()
