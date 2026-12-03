@@ -21,10 +21,10 @@ def analizar_mercado(
     if (
         isinstance(limite, bool)
         or not isinstance(limite, int)
-        or not 1 <= limite <= 1000
+        or not 21 <= limite <= 1000
     ):
         raise ValueError(
-            "El límite debe ser un entero entre 1 y 1000"
+            "El límite debe ser un entero entre 21 y 1000"
         )
 
     velas = obtener_velas(
@@ -79,6 +79,11 @@ def analizar_mercado(
 
     if not velas_cerradas:
         raise RuntimeError("No hay velas cerradas para analizar")
+
+    if len(velas_cerradas) < 21:
+        raise RuntimeError(
+            "No hay suficientes velas cerradas para analizar"
+        )
 
     cierres = [
         vela["close"]
