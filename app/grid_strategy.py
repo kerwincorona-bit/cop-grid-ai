@@ -1,11 +1,9 @@
 
 """Estrategia GRID de COP GRID AI.
 
-Simula compras y ventas de USDT dentro de un rango.
-Recuerda los niveles ejecutados para evitar operaciones repetidas.
-Protege la distribucion del portafolio entre 40% y 60%.
-
-No ejecuta ordenes reales ni se conecta a Binance.
+Utiliza rangos calculados con datos publicos de Binance.
+Simula compras y ventas de USDT.
+No ejecuta ordenes reales.
 """
 
 from decimal import Decimal, InvalidOperation
@@ -15,6 +13,8 @@ from app.paper_trading import (
     vender_usdt,
     valorar_portafolio,
 )
+
+from app.grid_range import obtener_rango_grid_binance
 
 
 COMISION_GRID = Decimal("0.001")
@@ -96,8 +96,6 @@ def ejecutar_grid_demo(
 
     estado_grid = _validar_estado_grid(portafolio)
 
-    # Un nivel se desbloquea cuando el precio vuelve
-    # al otro lado de ese nivel.
     if precio > compra:
         estado_grid["compra_bloqueada"] = False
 
@@ -137,8 +135,6 @@ def ejecutar_grid_demo(
         and not estado_grid["compra_bloqueada"]
         and porcentaje_cop > MINIMO_COP
     ):
-        # Maximo gasto permitido sin bajar del 40% COP,
-        # teniendo en cuenta la comision de compra.
         margen = valoracion["cop"] - MINIMO_COP * total
         divisor = Decimal("1") - MINIMO_COP * COMISION_GRID
 
@@ -166,8 +162,6 @@ def ejecutar_grid_demo(
         and not estado_grid["venta_bloqueada"]
         and porcentaje_cop < MAXIMO_COP
     ):
-        # Maximo valor de venta permitido sin superar
-        # el 60% COP, teniendo en cuenta la comision.
         margen = MAXIMO_COP * total - valoracion["cop"]
         divisor = (
             Decimal("1")
@@ -211,3 +205,41 @@ def ejecutar_grid_demo(
         ),
         "portafolio": portafolio,
     }
+
+
+def ejecutar_grid_automatico_demo(
+    portafolio,
+    precio,
+    simbolo="USDTCOP",
+    intervalo="1h",
+    limite=100,
+):
+    """Obtiene el rango publico de Binance y ejecuta GRID DEMO."""
+
+    if not isinstance(portafolio, dict):
+        raise ValueError("Portafolio invalido")
+
+    if (
+        portafolio.get("modo") != "DEMO"
+        or portafolio.get("operaciones_reales") is not False
+    ):
+        raise ValueError("El portafolio debe estar protegido en DEMO")
+
+    rango = obtener_rango_grid_binance(
+        simbolo=simbolo,
+        intervalo=intervalo,
+        limite=limite,
+    )
+
+    resultado = ejecutar_grid_demo(
+        portafolio=portafolio,
+        precio=precio,
+        limite_inferior=rango["limite_inferior"],
+        limite_superior=rango["limite_superior"],
+        nivel_compra=rango["nivel_compra"],
+        nivel_venta=rango["nivel_venta"],
+    )
+
+    resultado["rango_grid"] = rango
+
+    return resultado
