@@ -19,6 +19,31 @@ def respuesta_falsa(datos):
     return respuesta
 
 
+def fila_valida():
+    return [
+        1000,
+        "3900",
+        "4100",
+        "3800",
+        "4000",
+        "10.5",
+        2000,
+        "42000",
+        25,
+        "5.2",
+        "20800",
+        "0",
+    ]
+
+
+def consultar_con_respuesta(datos, funcion, *args, **kwargs):
+    with patch(
+        "app.market_data.requests.get",
+        return_value=respuesta_falsa(datos),
+    ):
+        return funcion(*args, **kwargs)
+
+
 def test_obtener_info_simbolo():
     datos = {
         "symbols": [
@@ -30,11 +55,10 @@ def test_obtener_info_simbolo():
         ]
     }
 
-    with patch(
-        "app.market_data.requests.get",
-        return_value=respuesta_falsa(datos),
-    ):
-        resultado = obtener_info_simbolo()
+    resultado = consultar_con_respuesta(
+        datos,
+        obtener_info_simbolo,
+    )
 
     assert resultado["symbol"] == "USDTCOP"
     assert resultado["status"] == "TRADING"
@@ -51,12 +75,54 @@ def test_rechaza_simbolo_no_disponible():
         ]
     }
 
-    with patch(
-        "app.market_data.requests.get",
-        return_value=respuesta_falsa(datos),
-    ):
-        with pytest.raises(RuntimeError):
-            obtener_info_simbolo()
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta(datos, obtener_info_simbolo)
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [
+        None,
+        [],
+        {},
+        {"symbols": "incorrecto"},
+        {"symbols": [None]},
+        {"symbols": []},
+    ],
+)
+def test_rechaza_respuesta_invalida_de_exchange_info(datos):
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta(datos, obtener_info_simbolo)
+
+
+def test_rechaza_otro_simbolo_en_exchange_info():
+    datos = {
+        "symbols": [
+            {
+                "symbol": "BTCUSDT",
+                "status": "TRADING",
+                "isSpotTradingAllowed": True,
+            }
+        ]
+    }
+
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta(datos, obtener_info_simbolo)
+
+
+def test_rechaza_simbolo_sin_permiso_spot():
+    datos = {
+        "symbols": [
+            {
+                "symbol": "USDTCOP",
+                "status": "TRADING",
+                "isSpotTradingAllowed": False,
+            }
+        ]
+    }
+
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta(datos, obtener_info_simbolo)
 
 
 def test_obtener_precio_actual():
@@ -65,56 +131,31 @@ def test_obtener_precio_actual():
         "price": "4000.50",
     }
 
-    with patch(
-        "app.market_data.requests.get",
-        return_value=respuesta_falsa(datos),
-    ):
-        resultado = obtener_precio_actual()
+    resultado = consultar_con_respuesta(
+        datos,
+        obtener_precio_actual,
+    )
 
     assert resultado == Decimal("4000.50")
 
 
-def test_rechaza_precio_cero():
-    datos = {
-        "symbol": "USDTCOP",
-        "price": "0",
-    }
-
-    with patch(
-        "app.market_data.requests.get",
-        return_value=respuesta_falsa(datos),
-    ):
-        with pytest.raises(RuntimeError):
-            obtener_precio_actual()
-
-
-def test_obtener_velas():
-    fila = [
-        1000,
-        "3900",
-        "4100",
-        "3800",
-        "4000",
-        "10.5",
-        2000,
-        "42000",
-        25,
-        "5.2",
-        "20800",
-        "0",
-    ]
-
-    with patch(
-        "app.market_data.requests.get",
-        return_value=respuesta_falsa([fila]),
-    ):
-        resultado = obtener_velas()
-
-    assert len(resultado) == 1
-    assert resultado[0]["open"] == Decimal("3900")
-    assert resultado[0]["close"] == Decimal("4000")
-    assert resultado[0]["volume"] == Decimal("10.5")
-    assert resultado[0]["trades"] == 25
+@pytest.mark.parametrize(
+    "datos",
+    [
+        None,
+        [],
+        {},
+        {"symbol": "BTCUSDT", "price": "4000"},
+        {"symbol": "USDTCOP", "price": "0"},
+        {"symbol": "USDTCOP", "price": "-1"},
+        {"symbol": "USDTCOP", "price": "NaN"},
+        {"symbol": "USDTCOP", "price": "Infinity"},
+        {"symbol": "USDTCOP", "price": "texto"},
+    ],
+)
+def test_rechaza_precio_invalido(datos):
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta(datos, obtener_precio_actual)
 
 
 @pytest.mark.parametrize(
@@ -128,7 +169,7 @@ def test_rechaza_simbolo_invalido(simbolo):
 
 @pytest.mark.parametrize(
     "intervalo",
-    ["", "2h30m", "invalido", None],
+    ["", "2h30m", "invalido", None, 123],
 )
 def test_rechaza_intervalo_invalido(intervalo):
     with pytest.raises(ValueError):
@@ -144,6 +185,100 @@ def test_rechaza_limite_invalido(limite):
         obtener_velas(limite=limite)
 
 
+def test_obtener_velas():
+    resultado = consultar_con_respuesta(
+        [fila_valida()],
+        obtener_velas,
+    )
+
+    assert len(resultado) == 1
+    assert resultado[0]["open"] == Decimal("3900")
+    assert resultado[0]["close"] == Decimal("4000")
+    assert resultado[0]["volume"] == Decimal("10.5")
+    assert resultado[0]["trades"] == 25
+
+
+def test_rechaza_respuesta_de_velas_que_no_es_lista():
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta(
+            {"error": "incorrecto"},
+            obtener_velas,
+        )
+
+
+@pytest.mark.parametrize(
+    "fila",
+    [
+        [],
+        [1000, "4000"],
+        "fila incorrecta",
+        None,
+    ],
+)
+def test_rechaza_vela_incompleta(fila):
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta(
+            [fila],
+            obtener_velas,
+        )
+
+
+@pytest.mark.parametrize(
+    "indice, valor",
+    [
+        (1, "NaN"),
+        (2, "Infinity"),
+        (3, "texto"),
+        (4, "0"),
+        (5, "-1"),
+        (7, "-1"),
+        (9, "-1"),
+        (10, "-1"),
+        (0, -1),
+        (6, 500),
+        (8, -1),
+    ],
+)
+def test_rechaza_campos_invalidos_de_vela(indice, valor):
+    fila = fila_valida()
+    fila[indice] = valor
+
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta([fila], obtener_velas)
+
+
+@pytest.mark.parametrize(
+    "indice, valor",
+    [
+        (1, "4200"),
+        (2, "3900"),
+        (3, "4050"),
+        (4, "4200"),
+    ],
+)
+def test_rechaza_ohlc_incoherente(indice, valor):
+    fila = fila_valida()
+    fila[indice] = valor
+
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta([fila], obtener_velas)
+
+
+@pytest.mark.parametrize(
+    "indice, valor",
+    [
+        (9, "11"),
+        (10, "43000"),
+    ],
+)
+def test_rechaza_volumen_de_compra_mayor_al_total(indice, valor):
+    fila = fila_valida()
+    fila[indice] = valor
+
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta([fila], obtener_velas)
+
+
 def test_maneja_error_de_conexion():
     with patch(
         "app.market_data.requests.get",
@@ -153,10 +288,37 @@ def test_maneja_error_de_conexion():
             obtener_precio_actual()
 
 
-def test_rechaza_vela_incompleta():
+def test_maneja_error_http():
     with patch(
         "app.market_data.requests.get",
-        return_value=respuesta_falsa([[1000, "4000"]]),
+        side_effect=requests.Timeout("Tiempo agotado"),
     ):
         with pytest.raises(RuntimeError):
-            obtener_velas()
+            obtener_precio_actual()
+
+
+def test_maneja_json_invalido():
+    respuesta = Mock()
+    respuesta.raise_for_status.return_value = None
+    respuesta.json.side_effect = ValueError("JSON incorrecto")
+
+    with patch(
+        "app.market_data.requests.get",
+        return_value=respuesta,
+    ):
+        with pytest.raises(RuntimeError):
+            obtener_precio_actual()
+
+
+def test_maneja_error_de_binance():
+    datos = {
+        "code": -1121,
+        "msg": "Invalid symbol",
+    }
+
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta(
+            datos,
+            obtener_precio_actual,
+        )
+
