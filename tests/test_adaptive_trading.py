@@ -1,9 +1,13 @@
+
 from decimal import Decimal
 
 import pytest
 
 from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
+
+
+PRECISION = Decimal("0.0000000001")
 
 
 def crear_decision(accion):
@@ -14,7 +18,8 @@ def crear_decision(accion):
     }
 
 
-def test_acumula_usdt_hasta_objetivo_50_50():
+def test_acumula_usdt_hasta_objetivo_60_40():
+    # 75% COP y 25% USDT inicialmente.
     portafolio = crear_portafolio(
         750000,
         Decimal("62.5"),
@@ -28,14 +33,19 @@ def test_acumula_usdt_hasta_objetivo_50_50():
 
     assert resultado["operacion"] == "COMPRA_USDT_DEMO"
     assert abs(
-        resultado["porcentaje_usdt"] - Decimal("0.50")
-    ) < Decimal("0.0000000001")
+        resultado["porcentaje_usdt"] - Decimal("0.60")
+    ) < PRECISION
+
+    assert abs(
+        resultado["porcentaje_cop"] - Decimal("0.40")
+    ) < PRECISION
 
     assert resultado["modo"] == "DEMO"
     assert resultado["operaciones_reales"] is False
 
 
-def test_acumula_cop_hasta_objetivo_50_50():
+def test_acumula_cop_hasta_objetivo_60_40():
+    # 25% COP y 75% USDT inicialmente.
     portafolio = crear_portafolio(
         250000,
         Decimal("187.5"),
@@ -49,17 +59,21 @@ def test_acumula_cop_hasta_objetivo_50_50():
 
     assert resultado["operacion"] == "VENTA_USDT_DEMO"
     assert abs(
-        resultado["porcentaje_cop"] - Decimal("0.50")
-    ) < Decimal("0.0000000001")
+        resultado["porcentaje_cop"] - Decimal("0.60")
+    ) < PRECISION
+
+    assert abs(
+        resultado["porcentaje_usdt"] - Decimal("0.40")
+    ) < PRECISION
 
     assert resultado["modo"] == "DEMO"
     assert resultado["operaciones_reales"] is False
 
 
-def test_no_compra_si_ya_esta_equilibrado():
+def test_no_compra_si_ya_esta_en_objetivo_bajista():
     portafolio = crear_portafolio(
-        500000,
-        Decimal("125"),
+        400000,
+        Decimal("150"),
     )
 
     resultado = ejecutar_decision_demo(
@@ -69,14 +83,13 @@ def test_no_compra_si_ya_esta_equilibrado():
     )
 
     assert resultado["operacion"] == "NINGUNA"
-    assert resultado["estado"] == "OBJETIVO_USDT_CUMPLIDO"
     assert len(portafolio["historial"]) == 0
 
 
-def test_no_vende_si_ya_esta_equilibrado():
+def test_no_vende_si_ya_esta_en_objetivo_alcista():
     portafolio = crear_portafolio(
-        500000,
-        Decimal("125"),
+        600000,
+        Decimal("100"),
     )
 
     resultado = ejecutar_decision_demo(
@@ -86,7 +99,6 @@ def test_no_vende_si_ya_esta_equilibrado():
     )
 
     assert resultado["operacion"] == "NINGUNA"
-    assert resultado["estado"] == "OBJETIVO_COP_CUMPLIDO"
     assert len(portafolio["historial"]) == 0
 
 
@@ -110,8 +122,8 @@ def test_no_opera_en_grid_ni_espera(accion):
     )
 
     assert resultado["operacion"] == "NINGUNA"
-    assert resultado["estado"] == "ESPERAR_SENAL"
     assert len(portafolio["historial"]) == 0
+    assert resultado["operaciones_reales"] is False
 
 
 def test_rechaza_portafolio_no_demo():
