@@ -1,11 +1,16 @@
 
 """Calculo automatico del rango GRID para COP GRID AI.
 
-Utiliza velas historicas cerradas.
-No se conecta a Binance ni ejecuta operaciones reales.
+Puede calcular rangos con velas recibidas o consultar
+velas historicas publicas de Binance.
+
+No ejecuta operaciones reales.
 """
 
+import time
 from decimal import Decimal, InvalidOperation
+
+from app.market_data import obtener_velas
 
 
 MINIMO_VELAS = 20
@@ -121,3 +126,32 @@ def calcular_rango_grid(velas, ahora_ms, niveles=NIVELES_GRID):
         "modo": "DEMO",
         "operaciones_reales": False,
     }
+
+
+def obtener_rango_grid_binance(
+    simbolo="USDTCOP",
+    intervalo="1h",
+    limite=100,
+    niveles=NIVELES_GRID,
+):
+    """Consulta Binance y calcula automaticamente el rango GRID."""
+
+    velas = obtener_velas(
+        simbolo=simbolo,
+        intervalo=intervalo,
+        limite=limite,
+    )
+
+    ahora_ms = time.time_ns() // 1_000_000
+
+    resultado = calcular_rango_grid(
+        velas=velas,
+        ahora_ms=ahora_ms,
+        niveles=niveles,
+    )
+
+    resultado["simbolo"] = simbolo.strip().upper()
+    resultado["intervalo"] = intervalo
+    resultado["fuente"] = "BINANCE_PUBLICA"
+
+    return resultado
