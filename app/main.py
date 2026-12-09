@@ -151,7 +151,14 @@ def panel_demo():
 def mercado_grafica():
     """Datos públicos para la gráfica del panel; no crea órdenes."""
     try:
-        velas = obtener_velas(simbolo="USDTCOP", intervalo="1h", limite=72)
+        velas_obtenidas = obtener_velas(simbolo="USDTCOP", intervalo="1h", limite=72)
+        ahora_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        velas = [
+            vela for vela in velas_obtenidas
+            if vela["close_time"] < ahora_ms
+        ]
+        if not velas:
+            raise RuntimeError("No hay velas cerradas disponibles para la gráfica")
         precio = obtener_precio_actual(simbolo="USDTCOP")
         return {
             "simbolo": "USDTCOP",
