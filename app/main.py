@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.config import INITIAL_COP, INITIAL_USDT_VALUE_COP
 from app.market_analysis import analizar_mercado
-from app.market_data import obtener_velas
+from app.market_data import obtener_velas, obtener_precio_actual
 from app.decision_engine import generar_decision
 from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
@@ -145,6 +145,57 @@ def salud():
 def panel_demo():
     """Panel web sencillo para probar el simulador desde el móvil."""
     return HTMLResponse(content=DEMO_HTML)
+
+
+@app.get("/mercado/grafica")
+def mercado_grafica():
+    """Datos públicos para la gráfica del panel; no crea órdenes."""
+    try:
+        velas = obtener_velas(simbolo="USDTCOP", intervalo="1h", limite=72)
+        precio = obtener_precio_actual(simbolo="USDTCOP")
+        return {
+            "simbolo": "USDTCOP",
+            "intervalo": "1h",
+            "precio_actual": precio,
+            "velas": [
+                {
+                    "open_time": vela["open_time"],
+                    "close_time": vela["close_time"],
+                    "open": vela["open"],
+                    "high": vela["high"],
+                    "low": vela["low"],
+                    "close": vela["close"],
+                    "volume": vela["volume"],
+                }
+                for vela in velas
+            ],
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
+    except (ValueError, RuntimeError) as error:
+        _respuesta_error(error)
+
+
+@app.get("/sesion/{sesion_id}/resumen")
+def resumen_sesion_demo(sesion_id: str):
+    """Devuelve cartera e historial guardados; solo lectura."""
+    try:
+        if not sesion_id.strip() or len(sesion_id) > 80:
+            raise ValueError("Identificador inválido")
+        portafolio = cargar_portafolio(sesion_id)
+        return {
+            "sesion_id": sesion_id,
+            "portafolio": portafolio,
+            "persistencia": tipo_persistencia(),
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
+    except ValueError as error:
+        if str(error) == "Portafolio no encontrado":
+            raise HTTPException(status_code=404, detail="Sesión DEMO no encontrada") from error
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except (OSError, psycopg.Error) as error:
+        _respuesta_error(error)
 
 
 @app.get("/analisis")
