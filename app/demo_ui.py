@@ -40,6 +40,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <div class="layout">
 <div>
 <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Mercado USDTCOP</h2><span class="pill">DATOS PÚBLICOS</span></div><p class="muted">Selecciona el marco temporal. La gráfica se actualiza automáticamente cada 30 segundos.</p><div class="buttons" id="timeframes"><button class="alt" data-interval="1m">1m</button><button class="alt" data-interval="5m">5m</button><button class="alt" data-interval="15m">15m</button><button data-interval="1h">1h</button><button class="alt" data-interval="4h">4h</button><button class="alt" data-interval="1d">1D</button></div><div class="grid" style="margin-top:10px"><div><div class="label">Máximo del periodo</div><strong id="market-high">—</strong></div><div><div class="label">Mínimo del periodo</div><strong id="market-low">—</strong></div><div><div class="label">Volumen base</div><strong id="market-volume">—</strong></div><div><div class="label">Velas visibles</div><strong id="market-count">—</strong></div></div><div class="chartbox" style="margin-top:12px"><canvas id="marketChart"></canvas></div></section>
+<section class="card"><h2>Libro de órdenes USDTCOP</h2><p class="muted">Profundidad pública de Binance · solo lectura · no son órdenes de COP GRID AI</p><div class="grid"><div><h3 class="good">Compras (BID)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="bids"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div><div><h3 class="bad">Ventas (ASK)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="asks"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div></div><p id="book-time" class="muted">Esperando profundidad…</p></section>
 <section class="card"><h2>Historial de operaciones simuladas</h2><div class="scroll"><table><thead><tr><th>Tipo</th><th>Precio</th><th>COP utilizados</th><th>USDT</th><th>Comisión</th></tr></thead><tbody id="orders"><tr><td colspan="5">Todavía no hay operaciones registradas.</td></tr></tbody></table></div></section>
 </div>
 <div>
@@ -76,7 +77,17 @@ async function market(){
  if(lastPortfolio)drawPortfolio(lastPortfolio,d.precio_actual);
  }catch(e){$("market-time").textContent="No se pudo cargar el mercado: "+e.message;}
 }
-async function sessionState(){
+
+async function book(){
+ try{
+  const d=await get("/mercado/libro");
+  const rows=side=>d[side].map(x=>'<tr><td>'+money(x.precio)+'</td><td>'+money(x.cantidad)+'</td></tr>').join("");
+  $("bids").innerHTML=rows("bids")||'<tr><td colspan="2">Sin niveles disponibles</td></tr>';
+  $("asks").innerHTML=rows("asks")||'<tr><td colspan="2">Sin niveles disponibles</td></tr>';
+  $("book-time").textContent="Libro público actualizado · "+new Date().toLocaleTimeString("es-CO")+" · Solo lectura";
+ }catch(e){$("book-time").textContent="Libro no disponible: "+e.message;}
+}
+\nasync function sessionState(){
  try{const id=$("session").value.trim();const d=await get("/sesion/"+encodeURIComponent(id)+"/estado");$("session-state").textContent=d.existe?"Sesión recuperada en "+d.persistencia+".":"Sesión nueva; se inicializará al simular.";if(d.existe){const s=await get("/sesion/"+encodeURIComponent(id)+"/resumen");drawPortfolio(s.portafolio,Number($("price").textContent.replace(/[^0-9,.-]/g,"").replace(".","").replace(",", "."))||0);}}
  catch(e){$("session-state").textContent="No se pudo recuperar la sesión: "+e.message;}
 }
@@ -95,9 +106,9 @@ async function run(path,body){
 function payload(){const cop=$("cop").value,usdt=$("usdt").value,id=$("session").value.trim();if(!cop||!usdt||!id||Number(cop)<0||Number(usdt)<0||(!Number(cop)&&!Number(usdt))){$("status").textContent="Revisa los saldos y la sesión.";return null;}localStorage.setItem(KEY,id);return {cop,usdt_valor_cop:usdt,sesion_id:id};}
 $("session").addEventListener("change",()=>{localStorage.setItem(KEY,$("session").value.trim());sessionState();});
 $("analyze").onclick=()=>run("/analisis");$("simulate").onclick=()=>{const p=payload();if(p)run("/simular",p);};$("grid").onclick=()=>{const p=payload();if(p)run("/simular/grid",p);};
-$("refresh").onclick=async()=>{await market();await sessionState();};
+$("refresh").onclick=async()=>{await market();await book();await sessionState();};
 document.querySelectorAll("#timeframes button").forEach(b=>b.addEventListener("click",async()=>{marketInterval=b.dataset.interval;document.querySelectorAll("#timeframes button").forEach(x=>x.classList.toggle("alt",x!==b));await market();}));
-market().then(sessionState);setInterval(market,30000);
+market().then(sessionState);book();setInterval(market,30000);setInterval(book,10000);
 })();
 </script></body></html>
 """
