@@ -315,3 +315,48 @@ def test_grid_automatico_no_modifica_portafolio_si_falla_rango(
     assert portafolio["historial"] == historial_original
 
 
+
+
+@pytest.mark.parametrize(
+    "cop,usdt,precio,esperada",
+    [
+        ("399990", "150", 4100, "VENTA_USDT_GRID_DEMO"),
+        ("600010", "100", 3900, "COMPRA_USDT_GRID_DEMO"),
+        ("399990", "150", 3900, "NINGUNA"),
+        ("600010", "100", 4100, "NINGUNA"),
+    ],
+)
+def test_limites_grid_ligeramente_fuera_del_rango(
+    cop, usdt, precio, esperada
+):
+    portafolio = crear_portafolio(Decimal(cop), Decimal(usdt))
+    resultado = ejecutar_grid_demo(
+        portafolio,
+        precio=precio,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+    assert resultado["operacion"] == esperada
+    assert Decimal("0.40") <= resultado["porcentaje_cop"] <= Decimal("0.60")
+
+
+def test_bloqueo_grid_se_conserva_despues_de_rebalanceo_adaptativo():
+    from app.adaptive_trading import ejecutar_decision_demo
+
+    portafolio = crear_portafolio(300000, Decimal("175"))
+    portafolio["grid_estado"] = {
+        "compra_bloqueada": True,
+        "venta_bloqueada": False,
+    }
+    decision = {
+        "accion": "ACUMULAR_COP",
+        "modo": "DEMO",
+        "operaciones_reales": False,
+    }
+    ejecutar_decision_demo(portafolio, decision, 4000)
+    assert portafolio["grid_estado"] == {
+        "compra_bloqueada": True,
+        "venta_bloqueada": False,
+    }
