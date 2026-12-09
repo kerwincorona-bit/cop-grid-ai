@@ -368,3 +368,90 @@ def test_bloqueo_grid_se_conserva_despues_de_rebalanceo_adaptativo():
         "compra_bloqueada": True,
         "venta_bloqueada": False,
     }
+
+
+
+def test_ciclo_compra_venta_comisiones_saldos_historial_y_bloqueos():
+    portafolio = crear_portafolio(500000, 125)
+    comision = Decimal("0.001")
+
+    compra = ejecutar_grid_demo(
+        portafolio,
+        precio=3900,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+
+    cop_usados = Decimal("50000")
+    usdt_recibidos = (cop_usados / Decimal("3900")) * (
+        Decimal("1") - comision
+    )
+    assert compra["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert portafolio["cop"] == Decimal("450000")
+    assert portafolio["usdt"] == Decimal("125") + usdt_recibidos
+    assert portafolio["historial"][0]["tipo"] == "COMPRA_USDT"
+    assert portafolio["historial"][0]["cop_utilizados"] == cop_usados
+    assert portafolio["historial"][0]["usdt_recibidos"] == usdt_recibidos
+    assert portafolio["historial"][0]["comision"] == comision
+
+    venta = ejecutar_grid_demo(
+        portafolio,
+        precio=4100,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+
+    usdt_vendidos = (Decimal("125") + usdt_recibidos) * Decimal("0.10")
+    cop_recibidos = usdt_vendidos * Decimal("4100") * (
+        Decimal("1") - comision
+    )
+    assert venta["operacion"] == "VENTA_USDT_GRID_DEMO"
+    assert portafolio["usdt"] == Decimal("125") + usdt_recibidos - usdt_vendidos
+    assert portafolio["cop"] == Decimal("450000") + cop_recibidos
+    assert portafolio["historial"][1]["tipo"] == "VENTA_USDT"
+    assert portafolio["historial"][1]["usdt_utilizados"] == usdt_vendidos
+    assert portafolio["historial"][1]["cop_recibidos"] == cop_recibidos
+    assert portafolio["historial"][1]["comision"] == comision
+    assert Decimal("0.40") <= venta["porcentaje_cop"] <= Decimal("0.60")
+    assert venta["modo"] == "DEMO"
+    assert venta["operaciones_reales"] is False
+
+    repetida = ejecutar_grid_demo(
+        portafolio,
+        precio=4100,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+    assert repetida["operacion"] == "NINGUNA"
+    assert len(portafolio["historial"]) == 2
+
+    # Alejarse del nivel de venta rearma el bloqueo para un ciclo posterior.
+    ejecutar_grid_demo(
+        portafolio,
+        precio=4000,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+    nuevo_ciclo = ejecutar_grid_demo(
+        portafolio,
+        precio=4100,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+    assert nuevo_ciclo["operacion"] == "VENTA_USDT_GRID_DEMO"
+    assert len(portafolio["historial"]) == 3
+    assert all(
+        registro.get("comision") == comision
+        for registro in portafolio["historial"]
+    )
+    assert portafolio["operaciones_reales"] is False
