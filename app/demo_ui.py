@@ -39,7 +39,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 </div>
 <div class="layout">
 <div>
-<section class="card"><h2>Gráfica del mercado USDTCOP</h2><p class="muted">Velas de 1 hora · actualización automática cada 30 segundos</p><div class="chartbox"><canvas id="marketChart"></canvas></div></section>
+<section class="card"><h2>Gráfica del mercado USDTCOP</h2><p class="muted">Cierres de velas de 1 hora · actualización automática cada 30 segundos</p><div class="chartbox"><canvas id="marketChart"></canvas></div></section>
 <section class="card"><h2>Historial de operaciones simuladas</h2><div class="scroll"><table><thead><tr><th>Tipo</th><th>Precio</th><th>COP utilizados</th><th>USDT</th><th>Comisión</th></tr></thead><tbody id="orders"><tr><td colspan="5">Todavía no hay operaciones registradas.</td></tr></tbody></table></div></section>
 </div>
 <div>
