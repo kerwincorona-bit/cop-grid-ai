@@ -16,7 +16,7 @@ from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
 from app.grid_strategy import ejecutar_grid_demo
 from app.grid_range import obtener_rango_grid_binance
-from app.demo_storage import ejecutar_sesion_demo, comprobar_persistencia
+from app.demo_storage import ejecutar_sesion_demo, comprobar_persistencia, cargar_portafolio, tipo_persistencia
 from app.demo_ui import DEMO_HTML
 
 
@@ -160,6 +160,36 @@ def analisis():
             "decision": decision,
         }
     except (ValueError, RuntimeError) as error:
+        _respuesta_error(error)
+
+
+@app.get("/sesion/{sesion_id}/estado")
+def estado_sesion_demo(sesion_id: str):
+    """Indica si una sesión DEMO ya existe en el almacenamiento persistente."""
+    try:
+        if not sesion_id.strip() or len(sesion_id) > 80:
+            raise ValueError("Identificador inválido")
+        cargar_portafolio(sesion_id)
+        return {
+            "sesion_id": sesion_id,
+            "existe": True,
+            "estado": "RECUPERADA",
+            "persistencia": tipo_persistencia(),
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
+    except ValueError as error:
+        if str(error) == "Portafolio no encontrado":
+            return {
+                "sesion_id": sesion_id,
+                "existe": False,
+                "estado": "NUEVA",
+                "persistencia": tipo_persistencia(),
+                "modo": "DEMO",
+                "operaciones_reales": False,
+            }
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except (OSError, psycopg.Error) as error:
         _respuesta_error(error)
 
 

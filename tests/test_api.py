@@ -53,6 +53,30 @@ def test_salud():
     assert respuesta.json()["conectada"] is True
 
 
+def test_estado_sesion_demo_recuperada(monkeypatch):
+    portafolio = crear_portafolio(cop=Decimal("500000"), usdt=Decimal("125"))
+    monkeypatch.setattr(main, "cargar_portafolio", lambda session_id: portafolio)
+    monkeypatch.setattr(main, "tipo_persistencia", lambda: "PostgreSQL")
+    respuesta = client.get("/sesion/demo-existente/estado")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["existe"] is True
+    assert respuesta.json()["estado"] == "RECUPERADA"
+    assert respuesta.json()["persistencia"] == "PostgreSQL"
+    assert respuesta.json()["operaciones_reales"] is False
+
+
+def test_estado_sesion_demo_nueva(monkeypatch):
+    def no_existe(session_id):
+        raise ValueError("Portafolio no encontrado")
+    monkeypatch.setattr(main, "cargar_portafolio", no_existe)
+    monkeypatch.setattr(main, "tipo_persistencia", lambda: "SQLite")
+    respuesta = client.get("/sesion/demo-nueva/estado")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["existe"] is False
+    assert respuesta.json()["estado"] == "NUEVA"
+    assert respuesta.json()["operaciones_reales"] is False
+
+
 def test_analisis(monkeypatch):
     precio_y_mercado(monkeypatch, "GRID_DEMO")
     respuesta = client.get("/analisis")

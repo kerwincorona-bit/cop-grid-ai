@@ -52,12 +52,36 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;color:#dbeafe
 <script>
 (() => {
  const $ = (id) => document.getElementById(id);
+ const STORAGE_KEY = "cop-grid-ai-demo-session-v1";
  const newSession = () => "demo-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(16).slice(2));
- if (!$("session").value) $("session").value = newSession();
+ const savedSession = localStorage.getItem(STORAGE_KEY);
+ if (savedSession && savedSession.length <= 80) $("session").value = savedSession;
+ else {
+   $("session").value = newSession();
+   localStorage.setItem(STORAGE_KEY, $("session").value);
+ }
  const setStatus = (value) => $("status").textContent = value;
+ async function verificarSesion() {
+   const id = $("session").value.trim();
+   if (!id) return;
+   try {
+     const response = await fetch("/sesion/" + encodeURIComponent(id) + "/estado");
+     const data = await response.json();
+     if (response.ok && data.existe) setStatus("Sesión anterior recuperada desde " + data.persistencia + ".");
+     else if (response.ok) setStatus("Sesión nueva: se guardará al realizar la primera simulación.");
+     else setStatus("No se pudo comprobar la sesión. Puedes continuar en DEMO.");
+   } catch (_) {
+     setStatus("Sin conexión para comprobar la sesión. El identificador quedó guardado en este dispositivo.");
+   }
+ }
+ $("session").addEventListener("change", () => {
+   localStorage.setItem(STORAGE_KEY, $("session").value.trim());
+   verificarSesion();
+ });
  const show = (value) => $("result").textContent = JSON.stringify(value,null,2);
  async function request(path, body) {
    for (const id of ["analyze","simulate","grid"]) $(id).disabled = true;
+   localStorage.setItem(STORAGE_KEY, $("session").value.trim());
    setStatus("Consultando datos y ejecutando la simulación...");
    try {
      const response = await fetch(path, body ? {
@@ -86,8 +110,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;color:#dbeafe
  const session = $("session");
  const regenerate = document.createElement("button");
  regenerate.type="button";regenerate.className="secondary";regenerate.textContent="Crear sesión nueva";
- regenerate.addEventListener("click",()=>{session.value=newSession();setStatus("Sesión nueva creada; comenzará con los saldos indicados.");});
+ regenerate.addEventListener("click",()=>{session.value=newSession();localStorage.setItem(STORAGE_KEY,session.value);setStatus("Sesión nueva creada; comenzará con los saldos indicados.");});
  $("session").insertAdjacentElement("afterend",regenerate);
+ verificarSesion();
 })();
 </script>
 </body>
