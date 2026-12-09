@@ -348,8 +348,8 @@ def test_mercado_grafica_acepta_intervalo_seleccionado(monkeypatch):
         main,
         "obtener_velas",
         lambda **kwargs: [{
-            "open_time": 1000,
-            "close_time": 2000,
+            "open_time": 1700000000000,
+            "close_time": 1700000001000,
             "open": Decimal("3900"),
             "high": Decimal("4100"),
             "low": Decimal("3800"),
