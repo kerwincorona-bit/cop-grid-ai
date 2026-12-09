@@ -77,6 +77,7 @@ def test_simular_demo(monkeypatch):
 def test_simular_lateral_ejecuta_grid(monkeypatch):
     preparar_sesion(monkeypatch)
     precio_y_mercado(monkeypatch, "GRID_DEMO")
+    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
