@@ -166,10 +166,31 @@ def simular(solicitud: SimulacionRequest):
 
         # Consultas externas antes de abrir la transacción SQLite.
         rango = None
-        if decision.get("accion") == "GRID_DEMO":
-            rango = obtener_rango_grid_binance(
-                simbolo="USDTCOP", intervalo="1h", limite=100
-            )
+        accion = decision.get("accion")
+        if accion in ("GRID_DEMO", "EVALUAR_GRID_DEMO"):
+            try:
+                rango = obtener_rango_grid_binance(
+                    simbolo="USDTCOP", intervalo="1h", limite=100
+                )
+            except (RuntimeError, OSError, ValueError):
+                if accion != "EVALUAR_GRID_DEMO":
+                    raise
+                # En transición, la falta de un rango fiable no bloquea
+                # la simulación: se conserva el portafolio y no se opera.
+                logger.warning(
+                    "GRID condicional omitido: no hay un rango válido"
+                )
+                decision["accion"] = "ESPERAR"
+                decision["explicacion"] = (
+                    "Transición: no hay un rango GRID fiable; "
+                    "se conserva el portafolio sin operar"
+                )
+            else:
+                if accion == "EVALUAR_GRID_DEMO":
+                    decision["accion"] = "GRID_CONDICIONAL_DEMO"
+                    decision["explicacion"] = (
+                        "Rango válido: evaluar niveles GRID en modo DEMO"
+                    )
 
         inicial = _crear_portafolio_inicial(solicitud, precio)
 
