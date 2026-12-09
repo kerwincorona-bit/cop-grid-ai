@@ -42,7 +42,14 @@ def generar_decision(analisis):
             "Preparar una estrategia GRID simulada"
         )
 
-    elif regimen in (TRANSICION, "INCIERTO"):
+    elif regimen == TRANSICION:
+        accion = "EVALUAR_GRID_DEMO"
+        explicacion = (
+            "Evaluar GRID DEMO solo si existe un rango válido y el precio "
+            "está dentro de sus límites; de lo contrario, esperar"
+        )
+
+    elif regimen == "INCIERTO":
         accion = "ESPERAR"
         explicacion = (
             "Esperar una señal más clara antes de operar"
