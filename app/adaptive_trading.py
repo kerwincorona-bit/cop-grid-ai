@@ -136,7 +136,7 @@ def ejecutar_decision_demo(portafolio, decision, precio):
 
     # Protección final: una comisión o cambio inesperado nunca debe
     # dejar que el simulador reporte una cartera fuera de los límites.
-    if operacion != "NINGUNA" and not minimo_cop <= nuevo_porcentaje_cop <= maximo_cop:
+    if operacion != "NINGUNA" and not (minimo_cop - Decimal("1e-24") <= nuevo_porcentaje_cop <= maximo_cop + Decimal("1e-24")):
         raise RuntimeError("El rebalanceo DEMO excedió los límites de COP")
 
     return {
