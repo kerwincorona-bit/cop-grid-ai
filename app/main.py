@@ -4,7 +4,7 @@ from decimal import Decimal
 from uuid import uuid4
 import psycopg
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -148,10 +148,10 @@ def panel_demo():
 
 
 @app.get("/mercado/grafica")
-def mercado_grafica():
+def mercado_grafica(intervalo: str = Query(default="1h", max_length=3)):
     """Datos públicos para la gráfica del panel; no crea órdenes."""
     try:
-        velas_obtenidas = obtener_velas(simbolo="USDTCOP", intervalo="1h", limite=72)
+        velas_obtenidas = obtener_velas(simbolo="USDTCOP", intervalo=intervalo, limite=72)
         ahora_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
         velas = [
             vela for vela in velas_obtenidas
@@ -162,7 +162,7 @@ def mercado_grafica():
         precio = obtener_precio_actual(simbolo="USDTCOP")
         return {
             "simbolo": "USDTCOP",
-            "intervalo": "1h",
+            "intervalo": intervalo,
             "precio_actual": precio,
             "velas": [
                 {
