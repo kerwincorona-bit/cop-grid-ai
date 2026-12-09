@@ -258,3 +258,50 @@ def test_simular_transicion_espera_si_no_hay_rango_valido(monkeypatch):
     assert respuesta.json()["simulacion"]["operacion"] == "NINGUNA"
     assert respuesta.json()["simulacion"]["portafolio"]["historial"] == []
     assert respuesta.json()["operaciones_reales"] is False
+
+
+def test_mercado_grafica_solo_lectura(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "obtener_velas",
+        lambda **kwargs: [{
+            "open_time": 1000,
+            "close_time": 2000,
+            "open": Decimal("3900"),
+            "high": Decimal("4000"),
+            "low": Decimal("3800"),
+            "close": Decimal("3950"),
+            "volume": Decimal("12"),
+        }],
+    )
+    monkeypatch.setattr(
+        main, "obtener_precio_actual", lambda **kwargs: Decimal("3955")
+    )
+    respuesta = client.get("/mercado/grafica")
+    assert respuesta.status_code == 200
+    datos = respuesta.json()
+    assert datos["simbolo"] == "USDTCOP"
+    assert datos["precio_actual"] == "3955"
+    assert datos["velas"][0]["close"] == "3950"
+    assert datos["modo"] == "DEMO"
+    assert datos["operaciones_reales"] is False
+
+
+def test_resumen_sesion_demo(monkeypatch):
+    portafolio = crear_portafolio(
+        cop=Decimal("500000"), usdt=Decimal("125")
+    )
+    monkeypatch.setattr(
+        main, "cargar_portafolio", lambda session_id: portafolio
+    )
+    monkeypatch.setattr(
+        main, "tipo_persistencia", lambda: "PostgreSQL"
+    )
+    respuesta = client.get("/sesion/demo-existente/resumen")
+    assert respuesta.status_code == 200
+    datos = respuesta.json()
+    assert datos["portafolio"]["cop"] == "500000"
+    assert datos["portafolio"]["usdt"] == "125"
+    assert datos["persistencia"] == "PostgreSQL"
+    assert datos["modo"] == "DEMO"
+    assert datos["operaciones_reales"] is False
