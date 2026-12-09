@@ -29,6 +29,7 @@ En Windows, activa el entorno con `.venv\\Scripts\\activate`.
 Abre:
 - `http://localhost:8000/` — estado y versión.
 - `http://localhost:8000/salud` — comprobación de salud.
+- `http://localhost:8000/demo` — panel sencillo para probar desde el móvil.
 - `http://localhost:8000/docs` — consola interactiva para probar la API.
 - `GET /analisis` — análisis del mercado.
 - `POST /simular` — simulación adaptativa; en mercado lateral puede ejecutar GRID DEMO.
@@ -44,7 +45,7 @@ Abre:
 }
 ```
 
-La primera solicitud crea la cartera de esa sesión. Las siguientes reutilizan el saldo, el historial y los bloqueos GRID guardados. Usa otro `sesion_id` para empezar una cartera independiente.
+La primera solicitud crea la cartera de esa sesión. Las siguientes reutilizan el saldo, el historial y los bloqueos GRID guardados. El panel genera un identificador aleatorio por navegador; puedes crear otra sesión desde el botón del panel.
 
 ## Persistencia
 
