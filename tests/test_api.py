@@ -281,7 +281,7 @@ def test_mercado_grafica_solo_lectura(monkeypatch):
     assert respuesta.status_code == 200
     datos = respuesta.json()
     assert datos["simbolo"] == "USDTCOP"
-    assert datos["precio_actual"] == "3955"
+    assert datos["precio_actual"] == 3955
     assert datos["velas"][0]["close"] == "3950"
     assert datos["modo"] == "DEMO"
     assert datos["operaciones_reales"] is False
@@ -300,8 +300,8 @@ def test_resumen_sesion_demo(monkeypatch):
     respuesta = client.get("/sesion/demo-existente/resumen")
     assert respuesta.status_code == 200
     datos = respuesta.json()
-    assert datos["portafolio"]["cop"] == "500000"
-    assert datos["portafolio"]["usdt"] == "125"
+    assert datos["portafolio"]["cop"] == 500000
+    assert datos["portafolio"]["usdt"] == 125
     assert datos["persistencia"] == "PostgreSQL"
     assert datos["modo"] == "DEMO"
     assert datos["operaciones_reales"] is False
