@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 from decimal import Decimal
+from uuid import uuid4
+import sqlite3
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
 
 from app.config import INITIAL_COP, INITIAL_USDT_VALUE_COP
 from app.market_analysis import analizar_mercado
@@ -14,6 +16,7 @@ from app.adaptive_trading import ejecutar_decision_demo
 from app.grid_strategy import ejecutar_grid_demo
 from app.grid_range import obtener_rango_grid_binance
 from app.demo_storage import ejecutar_sesion_demo
+from app.demo_ui import DEMO_HTML
 
 
 app = FastAPI(
@@ -26,7 +29,7 @@ app = FastAPI(
 class SimulacionRequest(BaseModel):
     cop: Decimal = Decimal(str(INITIAL_COP))
     usdt_valor_cop: Decimal = Decimal(str(INITIAL_USDT_VALUE_COP))
-    sesion_id: str = "demo-principal"
+    sesion_id: str = Field(default_factory=lambda: f"demo-{uuid4().hex}", min_length=1, max_length=80)
 
 
 def _validar_saldos(solicitud):
@@ -123,6 +126,12 @@ def salud():
     }
 
 
+@app.get("/demo", response_class=HTMLResponse)
+def panel_demo():
+    """Panel web sencillo para probar el simulador desde el móvil."""
+    return HTMLResponse(content=DEMO_HTML)
+
+
 @app.get("/analisis")
 def analisis():
     try:
@@ -179,7 +188,7 @@ def simular(solicitud: SimulacionRequest):
             "decision": decision,
             "simulacion": simulacion,
         }
-    except (ValueError, RuntimeError, OSError) as error:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as error:
         _respuesta_error(error)
 
 
@@ -208,5 +217,5 @@ def simular_grid(solicitud: SimulacionRequest):
             "precio_referencia": precio,
             "simulacion": simulacion,
         }
-    except (ValueError, RuntimeError, OSError) as error:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as error:
         _respuesta_error(error)
