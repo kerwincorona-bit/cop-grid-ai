@@ -26,3 +26,6 @@ jobs:
 
       - name: Ejecutar pruebas
         run: python -m pytest -v
+
+      - name: Construir imagen Docker
+        run: docker build --tag cop-grid-ai-demo .
