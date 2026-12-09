@@ -50,6 +50,7 @@ def test_salud():
     assert respuesta.json()["estado"] == "correcto"
     assert respuesta.json()["operaciones_reales"] is False
     assert respuesta.json()["persistencia"] == "SQLite"
+    assert respuesta.json()["conectada"] is True
 
 
 def test_analisis(monkeypatch):
