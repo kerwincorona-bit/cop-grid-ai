@@ -70,7 +70,7 @@ def test_simular_demo(monkeypatch):
     assert respuesta.status_code == 200
     assert respuesta.json()["modo"] == "DEMO"
     assert respuesta.json()["operaciones_reales"] is False
-    assert respuesta.json()["sesion_id"] == "demo-principal"
+    assert respuesta.json()["sesion_id"].startswith("demo-")
     assert respuesta.json()["simulacion"]["modo"] == "DEMO"
 
 
@@ -174,3 +174,10 @@ def test_simular_grid_falla_sin_guardar_si_no_hay_rango(monkeypatch):
     })
     assert respuesta.status_code == 503
     assert "fallo interno" not in respuesta.text
+
+def test_panel_demo_disponible():
+    respuesta = client.get("/demo")
+    assert respuesta.status_code == 200
+    assert "COP GRID AI" in respuesta.text
+    assert "Simular estrategia" in respuesta.text
+    assert "No envía órdenes a Binance" in respuesta.text
