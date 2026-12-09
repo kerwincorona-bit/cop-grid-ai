@@ -103,7 +103,7 @@ def ejecutar_decision_demo(portafolio, decision, precio):
 
         if diferencia > 0:
             # Vender USDT aumenta COP; la comisión reduce el valor total.
-            divisor = Decimal("1") - COMISION_DEMO * (Decimal("1") + objetivo_cop)
+            divisor = Decimal("1") - COMISION_DEMO + objetivo_cop * COMISION_DEMO
             if divisor <= 0:
                 raise ValueError("Factor de comisión inválido")
             valor_usdt_a_vender = diferencia / divisor
