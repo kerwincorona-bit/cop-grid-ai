@@ -367,3 +367,22 @@ def test_mercado_grafica_acepta_intervalo_seleccionado(monkeypatch):
     assert respuesta.json()["intervalo"] == "5m"
     assert respuesta.json()["velas"][0]["close"] == "4000"
     assert respuesta.json()["operaciones_reales"] is False
+
+
+def test_mercado_libro_publico_solo_lectura(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "obtener_libro_ordenes",
+        lambda **kwargs: {
+            "simbolo": "USDTCOP",
+            "bids": [{"precio": Decimal("4000"), "cantidad": Decimal("2")}],
+            "asks": [{"precio": Decimal("4001"), "cantidad": Decimal("3")}],
+            "modo": "DATOS_PUBLICOS",
+            "operaciones_reales": False,
+        },
+    )
+    respuesta = client.get("/mercado/libro")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["simbolo"] == "USDTCOP"
+    assert respuesta.json()["bids"][0]["precio"] == "4000"
+    assert respuesta.json()["operaciones_reales"] is False
