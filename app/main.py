@@ -348,6 +348,7 @@ def simular_grid(solicitud: SimulacionRequest):
             "operaciones_reales": False,
             "sesion_id": solicitud.sesion_id,
             "precio_referencia": precio,
+            "rango_grid": rango,
             "simulacion": simulacion,
         }
     except (ValueError, RuntimeError, OSError, psycopg.Error) as error:
