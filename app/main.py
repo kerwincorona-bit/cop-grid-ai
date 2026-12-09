@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import logging
 from decimal import Decimal
 from uuid import uuid4
 import sqlite3
@@ -17,6 +18,9 @@ from app.grid_strategy import ejecutar_grid_demo
 from app.grid_range import obtener_rango_grid_binance
 from app.demo_storage import ejecutar_sesion_demo
 from app.demo_ui import DEMO_HTML
+
+
+logger = logging.getLogger(__name__)
 
 
 app = FastAPI(
@@ -56,6 +60,9 @@ def _crear_portafolio_inicial(solicitud, precio):
 
 
 def _respuesta_error(error):
+    # Registrar el detalle solo en los logs privados del servidor; la API
+    # sigue mostrando un mensaje genérico al usuario.
+    logger.exception("Error durante una operación DEMO")
     if isinstance(error, ValueError):
         raise HTTPException(
             status_code=422,
