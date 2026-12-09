@@ -314,3 +314,30 @@ def test_resumen_sesion_demo(monkeypatch):
     assert datos["persistencia"] == "PostgreSQL"
     assert datos["modo"] == "DEMO"
     assert datos["operaciones_reales"] is False
+
+def test_mercado_grafica_falla_si_no_hay_velas_cerradas(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "obtener_velas",
+        lambda **kwargs: [{
+            "open_time": 9999999990000,
+            "close_time": 9999999999999,
+            "open": Decimal("3950"),
+            "high": Decimal("4050"),
+            "low": Decimal("3900"),
+            "close": Decimal("4000"),
+            "volume": Decimal("15"),
+        }],
+    )
+    monkeypatch.setattr(
+        main,
+        "obtener_precio_actual",
+        lambda **kwargs: (_ for _ in ()).throw(
+            AssertionError("No debe consultar el precio si no hay velas cerradas")
+        ),
+    )
+    respuesta = client.get("/mercado/grafica")
+    assert respuesta.status_code == 503
+    assert respuesta.json()["detail"] == (
+        "No fue posible completar la simulación DEMO. Inténtalo de nuevo."
+    )
