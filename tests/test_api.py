@@ -341,3 +341,29 @@ def test_mercado_grafica_falla_si_no_hay_velas_cerradas(monkeypatch):
     assert respuesta.json()["detail"] == (
         "No fue posible completar la simulación DEMO. Inténtalo de nuevo."
     )
+
+
+def test_mercado_grafica_acepta_intervalo_seleccionado(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "obtener_velas",
+        lambda **kwargs: [{
+            "open_time": 1000,
+            "close_time": 2000,
+            "open": Decimal("3900"),
+            "high": Decimal("4100"),
+            "low": Decimal("3800"),
+            "close": Decimal("4000"),
+            "volume": Decimal("10"),
+        }],
+    )
+    monkeypatch.setattr(
+        main,
+        "obtener_precio_actual",
+        lambda **kwargs: Decimal("4001"),
+    )
+    respuesta = client.get("/mercado/grafica?intervalo=5m")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["intervalo"] == "5m"
+    assert respuesta.json()["velas"][0]["close"] == "4000"
+    assert respuesta.json()["operaciones_reales"] is False
