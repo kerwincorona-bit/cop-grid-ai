@@ -47,7 +47,17 @@ def test_analisis(monkeypatch):
     assert respuesta.json()["operaciones_reales"] is False
 
 
+def preparar_sesion_nueva(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "cargar_portafolio",
+        lambda session_id: (_ for _ in ()).throw(ValueError("Portafolio no encontrado")),
+    )
+    monkeypatch.setattr(main, "guardar_portafolio", lambda portafolio, session_id: None)
+
+
 def test_simular_demo(monkeypatch):
+    preparar_sesion_nueva(monkeypatch)
     monkeypatch.setattr(
         main,
         "analizar_mercado",
@@ -94,6 +104,7 @@ def test_simular_demo(monkeypatch):
     assert respuesta.status_code == 200
     assert respuesta.json()["modo"] == "DEMO"
     assert respuesta.json()["operaciones_reales"] is False
+    assert respuesta.json()["sesion_id"] == "demo-principal"
     assert respuesta.json()["simulacion"]["estado"] == "simulado"
 
 
@@ -120,6 +131,7 @@ def test_simular_rechaza_portafolio_vacio():
 
     assert respuesta.status_code == 422
 def test_simular_grid_demo(monkeypatch):
+    preparar_sesion_nueva(monkeypatch)
     monkeypatch.setattr(
         main,
         "obtener_precio_cerrado",
@@ -216,6 +228,7 @@ def test_simular_grid_maneja_error_del_motor(monkeypatch):
 
 
 def test_simular_lateral_ejecuta_grid_demo(monkeypatch):
+    preparar_sesion_nueva(monkeypatch)
     llamadas = {}
 
     monkeypatch.setattr(
@@ -260,3 +273,32 @@ def test_simular_lateral_ejecuta_grid_demo(monkeypatch):
     assert respuesta.json()["decision"]["accion"] == "GRID_DEMO"
     assert respuesta.json()["simulacion"]["operacion"] == "COMPRA_USDT_GRID_DEMO"
     assert respuesta.json()["operaciones_reales"] is False
+
+
+
+def test_simular_reutiliza_y_guarda_sesion_existente(monkeypatch):
+    portafolio = {
+        "cop": Decimal("500000"),
+        "usdt": Decimal("125"),
+        "modo": "DEMO",
+        "operaciones_reales": False,
+        "historial": [],
+    }
+    guardados = []
+    monkeypatch.setattr(main, "analizar_mercado", lambda **kwargs: {"analisis": {"regimen": "TRANSICION"}})
+    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("4000"))
+    monkeypatch.setattr(main, "generar_decision", lambda analisis: {
+        "accion": "ESPERAR", "modo": "DEMO", "operaciones_reales": False
+    })
+    monkeypatch.setattr(main, "cargar_portafolio", lambda session_id: portafolio)
+    monkeypatch.setattr(main, "guardar_portafolio", lambda valor, session_id: guardados.append((valor, session_id)))
+
+    respuesta = client.post("/simular", json={
+        "cop": "1",
+        "usdt_valor_cop": "1",
+        "sesion_id": "prueba-persistencia",
+    })
+
+    assert respuesta.status_code == 200
+    assert guardados == [(portafolio, "prueba-persistencia")]
+    assert respuesta.json()["sesion_id"] == "prueba-persistencia"
