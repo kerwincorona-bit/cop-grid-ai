@@ -124,3 +124,93 @@ def test_dos_solicitudes_concurrentes_no_pierden_actualizaciones(tmp_path):
 
     final = cargar_portafolio("sesion-compartida", ruta)
     assert final["cop"] == Decimal("500002")
+
+
+def test_dos_sesiones_demo_mantienen_saldos_e_historial_independientes(tmp_path):
+    ruta = tmp_path / "sesiones-independientes.db"
+    inicial_a = crear_portafolio_demo()
+    inicial_b = crear_portafolio_demo()
+
+    def modificar_a(portafolio):
+        portafolio["cop"] -= Decimal("25000")
+        portafolio["historial"].append({
+            "tipo": "COMPRA_USDT",
+            "precio": Decimal("3900"),
+            "cop_utilizados": Decimal("25000"),
+            "usdt_recibidos": Decimal("6.403"),
+            "comision": Decimal("0.001"),
+        })
+        return portafolio
+
+    def modificar_b(portafolio):
+        portafolio["cop"] += Decimal("10000")
+        return portafolio
+
+    ejecutar_sesion_demo("sesion-A", inicial_a, modificar_a, ruta)
+    ejecutar_sesion_demo("sesion-B", inicial_b, modificar_b, ruta)
+
+    sesion_a = cargar_portafolio("sesion-A", ruta)
+    sesion_b = cargar_portafolio("sesion-B", ruta)
+
+    assert sesion_a["cop"] == Decimal("475000")
+    assert len(sesion_a["historial"]) == 2
+    assert sesion_b["cop"] == Decimal("510000")
+    assert len(sesion_b["historial"]) == 1
+    assert sesion_a["operaciones_reales"] is False
+    assert sesion_b["operaciones_reales"] is False
+
+
+def test_persistencia_conserva_historial_y_bloqueos_grid(tmp_path):
+    ruta = tmp_path / "grid-persistente.db"
+    inicial = crear_portafolio_demo()
+
+    def registrar_operacion(portafolio):
+        portafolio["cop"] -= Decimal("50000")
+        portafolio["usdt"] += Decimal("12.48")
+        portafolio["historial"].append({
+            "tipo": "COMPRA_USDT",
+            "precio": Decimal("4000"),
+            "cop_utilizados": Decimal("50000"),
+            "usdt_recibidos": Decimal("12.48"),
+            "comision": Decimal("0.001"),
+        })
+        portafolio["grid_estado"] = {
+            "compra_bloqueada": True,
+            "venta_bloqueada": False,
+        }
+        return {"guardado": True}
+
+    ejecutar_sesion_demo("grid-1", inicial, registrar_operacion, ruta)
+    recuperado = cargar_portafolio("grid-1", ruta)
+
+    assert recuperado["cop"] == Decimal("450000")
+    assert recuperado["usdt"] == Decimal("137.48")
+    assert len(recuperado["historial"]) == 2
+    assert recuperado["historial"][-1]["tipo"] == "COMPRA_USDT"
+    assert recuperado["historial"][-1]["comision"] == Decimal("0.001")
+    assert recuperado["grid_estado"] == {
+        "compra_bloqueada": True,
+        "venta_bloqueada": False,
+    }
+    assert recuperado["modo"] == "DEMO"
+    assert recuperado["operaciones_reales"] is False
+
+
+def test_sesion_nueva_no_reutiliza_datos_de_otra_sesion(tmp_path):
+    ruta = tmp_path / "sesion-nueva.db"
+    inicial = crear_portafolio_demo()
+
+    def gastar(portafolio):
+        portafolio["cop"] = Decimal("123")
+        return portafolio
+
+    ejecutar_sesion_demo("sesion-anterior", inicial, gastar, ruta)
+    ejecutar_sesion_demo(
+        "sesion-nueva",
+        crear_portafolio_demo(),
+        lambda portafolio: portafolio,
+        ruta,
+    )
+
+    assert cargar_portafolio("sesion-anterior", ruta)["cop"] == Decimal("123")
+    assert cargar_portafolio("sesion-nueva", ruta)["cop"] == Decimal("500000")
