@@ -3,6 +3,10 @@ name: Pruebas COP GRID AI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   pruebas:
@@ -10,10 +14,10 @@ jobs:
 
     steps:
       - name: Descargar codigo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Preparar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -22,3 +26,6 @@ jobs:
 
       - name: Ejecutar pruebas
         run: python -m pytest -v
+
+      - name: Construir imagen Docker
+        run: docker build --tag cop-grid-ai-demo .

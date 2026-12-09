@@ -1,4 +1,3 @@
-
 """Consulta datos públicos del mercado Spot de Binance.
 
 Este módulo solo consulta información. No crea órdenes ni necesita
@@ -11,7 +10,9 @@ from decimal import Decimal, InvalidOperation
 import requests
 
 
-BASE_URL = "https://api.binance.com"
+# Endpoint oficial de Binance dedicado exclusivamente a datos públicos.
+# Evita depender del host general de la API para consultas de mercado.
+BASE_URL = "https://data-api.binance.vision"
 TIMEOUT = 10
 
 INTERVALOS_VALIDOS = {
@@ -45,7 +46,7 @@ def _consultar(endpoint, parametros):
         respuesta.raise_for_status()
     except requests.RequestException as error:
         raise RuntimeError(
-            "No se pudo conectar con Binance"
+            "No se pudo conectar con el servicio público de datos de Binance"
         ) from error
 
     try:
@@ -266,4 +267,3 @@ def obtener_velas(
         velas.append(vela)
 
     return velas
-

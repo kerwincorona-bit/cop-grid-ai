@@ -9,7 +9,7 @@ from app.decision_engine import generar_decision
         ("ALCISTA", "ACUMULAR_COP"),
         ("BAJISTA", "ACUMULAR_USDT"),
         ("LATERAL", "GRID_DEMO"),
-        ("TRANSICION", "ESPERAR"),
+        ("TRANSICION", "EVALUAR_GRID_DEMO"),
         ("INCIERTO", "ESPERAR"),
     ],
 )

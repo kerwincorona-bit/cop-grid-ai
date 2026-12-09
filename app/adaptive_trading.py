@@ -1,4 +1,3 @@
-
 """Integración del cerebro adaptativo con el simulador DEMO.
 
 Solo modifica el portafolio virtual.
@@ -35,25 +34,18 @@ def _decimal_config(valor, nombre):
     return numero
 
 
-def ejecutar_decision_demo(
-    portafolio,
-    decision,
-    precio,
-):
-    """Ejecuta una decisión únicamente en el simulador."""
+def ejecutar_decision_demo(portafolio, decision, precio):
+    """Rebalancea hacia el objetivo del régimen, respetando límites COP."""
 
     if not isinstance(portafolio, dict):
         raise ValueError("Portafolio inválido")
-
     if not isinstance(decision, dict):
         raise ValueError("Decisión inválida")
-
     if (
         portafolio.get("modo") != "DEMO"
         or portafolio.get("operaciones_reales") is not False
     ):
         raise ValueError("El portafolio no está protegido en DEMO")
-
     if (
         decision.get("modo") != "DEMO"
         or decision.get("operaciones_reales") is not False
@@ -61,29 +53,20 @@ def ejecutar_decision_demo(
         raise ValueError("La decisión no está protegida en DEMO")
 
     accion = decision.get("accion")
-
-    if accion not in (
-        "ACUMULAR_COP",
-        "ACUMULAR_USDT",
-        "GRID_DEMO",
-        "ESPERAR",
-    ):
+    if accion not in ("ACUMULAR_COP", "ACUMULAR_USDT", "GRID_DEMO", "ESPERAR"):
         raise ValueError("Acción desconocida")
 
     if isinstance(precio, bool):
         raise ValueError("Precio inválido")
-
     try:
         precio = Decimal(str(precio))
     except (InvalidOperation, ValueError, TypeError):
         raise ValueError("Precio inválido") from None
-
     if not precio.is_finite() or precio <= 0:
         raise ValueError("El precio debe ser positivo y finito")
 
     valoracion = valorar_portafolio(portafolio, precio)
     total = valoracion["valor_total_cop"]
-
     if total <= 0:
         return {
             "estado": "SIN_CAPITAL",
@@ -92,107 +75,69 @@ def ejecutar_decision_demo(
             "operaciones_reales": False,
         }
 
-    valor_usdt = valoracion["valor_usdt_cop"]
-    valor_cop = valoracion["cop"]
+    minimo_cop = _decimal_config(MIN_COP_PERCENT, "MIN_COP_PERCENT")
+    maximo_cop = _decimal_config(MAX_COP_PERCENT, "MAX_COP_PERCENT")
+    objetivo_cop_alcista = _decimal_config(ALCISTA_COP_PERCENT, "ALCISTA_COP_PERCENT")
+    objetivo_usdt_bajista = _decimal_config(BAJISTA_USDT_PERCENT, "BAJISTA_USDT_PERCENT")
 
-    minimo_cop = _decimal_config(
-        MIN_COP_PERCENT, "MIN_COP_PERCENT"
-    )
-    maximo_cop = _decimal_config(
-        MAX_COP_PERCENT, "MAX_COP_PERCENT"
-    )
-
-    objetivo_cop_alcista = _decimal_config(
-        ALCISTA_COP_PERCENT, "ALCISTA_COP_PERCENT"
-    )
-    objetivo_usdt_bajista = _decimal_config(
-        BAJISTA_USDT_PERCENT, "BAJISTA_USDT_PERCENT"
-    )
-
-    if not (
-        Decimal("0") <= minimo_cop <= maximo_cop <= Decimal("1")
-    ):
+    if not (Decimal("0") <= minimo_cop <= maximo_cop <= Decimal("1")):
         raise ValueError("Los límites de COP son inválidos")
-
     if not minimo_cop <= objetivo_cop_alcista <= maximo_cop:
         raise ValueError("Objetivo alcista fuera de los límites")
-
     if not minimo_cop <= Decimal("1") - objetivo_usdt_bajista <= maximo_cop:
         raise ValueError("Objetivo bajista fuera de los límites")
 
-    factor_compra = (
-        Decimal("1") - COMISION_DEMO
-        + objetivo_usdt_bajista * COMISION_DEMO
-    )
-
-    factor_venta = (
-        Decimal("1") - COMISION_DEMO
-        + objetivo_cop_alcista * COMISION_DEMO
-    )
-
-    if factor_compra <= 0 or factor_venta <= 0:
-        raise ValueError("Factor de comisión inválido")
-
-    if accion == "ACUMULAR_USDT":
-        diferencia = (
-            objetivo_usdt_bajista * total - valor_usdt
-        )
-
-        if diferencia <= 0:
-            operacion = "NINGUNA"
-            estado = "OBJETIVO_USDT_CUMPLIDO"
-
-        else:
-            cantidad_cop = diferencia / factor_compra
-
-            comprar_usdt(
-                portafolio,
-                precio=precio,
-                cantidad_cop=cantidad_cop,
-                comision=COMISION_DEMO,
-            )
-
-            operacion = "COMPRA_USDT_DEMO"
-            estado = "OPERACION_SIMULADA"
-
-    elif accion == "ACUMULAR_COP":
-        diferencia = (
-            objetivo_cop_alcista * total - valor_cop
-        )
-
-        if diferencia <= 0:
-            operacion = "NINGUNA"
-            estado = "OBJETIVO_COP_CUMPLIDO"
-
-        else:
-            valor_usdt_a_vender = diferencia / factor_venta
-            cantidad_usdt = valor_usdt_a_vender / precio
-
-            vender_usdt(
-                portafolio,
-                precio=precio,
-                cantidad_usdt=cantidad_usdt,
-                comision=COMISION_DEMO,
-            )
-
-            operacion = "VENTA_USDT_DEMO"
-            estado = "OPERACION_SIMULADA"
-
+    if accion == "ACUMULAR_COP":
+        objetivo_cop = objetivo_cop_alcista
+    elif accion == "ACUMULAR_USDT":
+        objetivo_cop = Decimal("1") - objetivo_usdt_bajista
     else:
-        operacion = "NINGUNA"
-        estado = "ESPERAR_SENAL"
+        objetivo_cop = None
+
+    operacion = "NINGUNA"
+    estado = "ESPERAR_SENAL"
+
+    if objetivo_cop is not None:
+        valor_cop = valoracion["cop"]
+        diferencia = objetivo_cop * total - valor_cop
+
+        if diferencia > 0:
+            # Vender USDT aumenta COP; la comisión reduce el valor total.
+            divisor = Decimal("1") - COMISION_DEMO + objetivo_cop * COMISION_DEMO
+            if divisor <= 0:
+                raise ValueError("Factor de comisión inválido")
+            valor_usdt_a_vender = diferencia / divisor
+            cantidad_usdt = valor_usdt_a_vender / precio
+            if cantidad_usdt > 0:
+                vender_usdt(portafolio, precio, cantidad_usdt, COMISION_DEMO)
+                operacion = "VENTA_USDT_DEMO"
+                estado = "OPERACION_SIMULADA"
+        elif diferencia < 0:
+            # Comprar USDT reduce COP; la comisión reduce el valor total.
+            divisor = Decimal("1") - objetivo_cop * COMISION_DEMO
+            if divisor <= 0:
+                raise ValueError("Factor de comisión inválido")
+            cantidad_cop = (-diferencia) / divisor
+            if cantidad_cop > 0:
+                comprar_usdt(portafolio, precio, cantidad_cop, COMISION_DEMO)
+                operacion = "COMPRA_USDT_DEMO"
+                estado = "OPERACION_SIMULADA"
+        else:
+            estado = "OBJETIVO_COP_CUMPLIDO"
 
     resultado = valorar_portafolio(portafolio, precio)
     nuevo_total = resultado["valor_total_cop"]
-
     if nuevo_total > 0:
         nuevo_porcentaje_cop = resultado["cop"] / nuevo_total
-        nuevo_porcentaje_usdt = (
-            resultado["valor_usdt_cop"] / nuevo_total
-        )
+        nuevo_porcentaje_usdt = resultado["valor_usdt_cop"] / nuevo_total
     else:
         nuevo_porcentaje_cop = Decimal("0")
         nuevo_porcentaje_usdt = Decimal("0")
+
+    # Protección final: una comisión o cambio inesperado nunca debe
+    # dejar que el simulador reporte una cartera fuera de los límites.
+    if operacion != "NINGUNA" and not (minimo_cop - Decimal("1e-24") <= nuevo_porcentaje_cop <= maximo_cop + Decimal("1e-24")):
+        raise RuntimeError("El rebalanceo DEMO excedió los límites de COP")
 
     return {
         "estado": estado,

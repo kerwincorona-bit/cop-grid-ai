@@ -1,8 +1,12 @@
 from datetime import datetime, timezone
+import logging
 from decimal import Decimal
+from uuid import uuid4
+import sqlite3
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
 
 from app.config import INITIAL_COP, INITIAL_USDT_VALUE_COP
 from app.market_analysis import analizar_mercado
@@ -10,51 +14,101 @@ from app.market_data import obtener_velas
 from app.decision_engine import generar_decision
 from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
-from app.grid_strategy import ejecutar_grid_automatico_demo
+from app.grid_strategy import ejecutar_grid_demo
+from app.grid_range import obtener_rango_grid_binance
+from app.demo_storage import ejecutar_sesion_demo
+from app.demo_ui import DEMO_HTML
+
+
+logger = logging.getLogger(__name__)
 
 
 app = FastAPI(
     title="COP GRID AI",
-    description="Bot adaptativo USDTCOP en simulación",
-    version="0.4.0"
+    description="Bot adaptativo USDTCOP en simulación DEMO",
+    version="0.7.0",
 )
 
 
 class SimulacionRequest(BaseModel):
     cop: Decimal = Decimal(str(INITIAL_COP))
     usdt_valor_cop: Decimal = Decimal(str(INITIAL_USDT_VALUE_COP))
+    sesion_id: str = Field(default_factory=lambda: f"demo-{uuid4().hex}", min_length=1, max_length=80)
+
+
+def _validar_saldos(solicitud):
+    if (
+        not solicitud.cop.is_finite()
+        or not solicitud.usdt_valor_cop.is_finite()
+        or solicitud.cop < 0
+        or solicitud.usdt_valor_cop < 0
+    ):
+        raise ValueError("Los saldos iniciales deben ser válidos y no negativos")
+    if solicitud.cop == 0 and solicitud.usdt_valor_cop == 0:
+        raise ValueError("El portafolio necesita capital inicial")
+    if (
+        not isinstance(solicitud.sesion_id, str)
+        or not solicitud.sesion_id.strip()
+        or len(solicitud.sesion_id) > 80
+    ):
+        raise ValueError("El identificador de sesión debe tener entre 1 y 80 caracteres")
+
+
+def _crear_portafolio_inicial(solicitud, precio):
+    usdt_inicial = solicitud.usdt_valor_cop / precio
+    return crear_portafolio(cop=solicitud.cop, usdt=usdt_inicial)
+
+
+def _respuesta_error(error):
+    # Registrar el detalle solo en los logs privados del servidor; la API
+    # sigue mostrando un mensaje genérico al usuario.
+    logger.exception("Error durante una operación DEMO")
+    if isinstance(error, ValueError):
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
+        ) from error
+    # No exponer detalles internos, rutas, consultas SQL ni respuestas privadas.
+    raise HTTPException(
+        status_code=503,
+        detail="No fue posible completar la simulación DEMO. Inténtalo de nuevo.",
+    ) from error
+
+
+@app.exception_handler(Exception)
+async def error_interno_handler(request: Request, exc: Exception):
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Error interno del servidor."},
+    )
 
 
 def obtener_precio_cerrado():
     """Obtiene el último precio de una vela ya cerrada."""
-
-    velas = obtener_velas(
-        simbolo="USDTCOP",
-        intervalo="1h",
-        limite=100,
-    )
-
+    velas = obtener_velas(simbolo="USDTCOP", intervalo="1h", limite=100)
     if not isinstance(velas, list) or not velas:
         raise RuntimeError("No hay velas disponibles")
 
-    ahora_ms = int(
-        datetime.now(timezone.utc).timestamp() * 1000
-    )
-
-    velas_cerradas = [
-        vela for vela in velas
-        if vela["close_time"] < ahora_ms
-    ]
-
+    ahora_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    velas_cerradas = [vela for vela in velas if vela["close_time"] < ahora_ms]
     if not velas_cerradas:
         raise RuntimeError("No hay velas cerradas disponibles")
 
     precio = Decimal(str(velas_cerradas[-1]["close"]))
-
     if not precio.is_finite() or precio <= 0:
         raise RuntimeError("Precio de mercado inválido")
-
     return precio
+
+
+def _ejecutar_grid_con_rango(portafolio, precio, rango):
+    return ejecutar_grid_demo(
+        portafolio=portafolio,
+        precio=precio,
+        limite_inferior=rango["limite_inferior"],
+        limite_superior=rango["limite_superior"],
+        nivel_compra=rango["nivel_compra"],
+        nivel_venta=rango["nivel_venta"],
+    )
 
 
 @app.get("/")
@@ -64,7 +118,8 @@ def inicio():
         "estado": "Activo",
         "modo": "DEMO",
         "operaciones_reales": False,
-        "mensaje": "Sistema adaptativo en construcción"
+        "version": app.version,
+        "mensaje": "Sistema de simulación adaptativa",
     }
 
 
@@ -73,23 +128,22 @@ def salud():
     return {
         "estado": "correcto",
         "modo": "DEMO",
-        "operaciones_reales": False
+        "operaciones_reales": False,
+        "persistencia": "SQLite",
     }
+
+
+@app.get("/demo", response_class=HTMLResponse)
+def panel_demo():
+    """Panel web sencillo para probar el simulador desde el móvil."""
+    return HTMLResponse(content=DEMO_HTML)
 
 
 @app.get("/analisis")
 def analisis():
     try:
-        resultado = analizar_mercado(
-            simbolo="USDTCOP",
-            intervalo="1h",
-            limite=100,
-        )
-
-        decision = generar_decision(
-            resultado["analisis"]
-        )
-
+        resultado = analizar_mercado(simbolo="USDTCOP", intervalo="1h", limite=100)
+        decision = generar_decision(resultado["analisis"])
         return {
             "proyecto": "COP GRID AI",
             "modo": "DEMO",
@@ -97,115 +151,99 @@ def analisis():
             "resultado": resultado,
             "decision": decision,
         }
-
     except (ValueError, RuntimeError) as error:
-        raise HTTPException(
-            status_code=503,
-            detail=str(error),
-        ) from error
+        _respuesta_error(error)
 
 
 @app.post("/simular")
 def simular(solicitud: SimulacionRequest):
-    """Ejecuta una simulación independiente, sin órdenes reales."""
-
+    """Simula una decisión adaptativa con lectura-modificación-guardado atómico."""
     try:
-        if (
-            not solicitud.cop.is_finite()
-            or not solicitud.usdt_valor_cop.is_finite()
-            or solicitud.cop < 0
-            or solicitud.usdt_valor_cop < 0
-        ):
-            raise ValueError("Los saldos iniciales deben ser válidos y no negativos")
-
-        if solicitud.cop == 0 and solicitud.usdt_valor_cop == 0:
-            raise ValueError("El portafolio necesita capital inicial")
-
-        resultado = analizar_mercado(
-            simbolo="USDTCOP",
-            intervalo="1h",
-            limite=100,
-        )
-
+        _validar_saldos(solicitud)
+        resultado = analizar_mercado(simbolo="USDTCOP", intervalo="1h", limite=100)
         precio = obtener_precio_cerrado()
+        decision = generar_decision(resultado["analisis"])
 
-        decision = generar_decision(
-            resultado["analisis"]
+        # Consultas externas antes de abrir la transacción SQLite.
+        rango = None
+        accion = decision.get("accion")
+        if accion in ("GRID_DEMO", "EVALUAR_GRID_DEMO"):
+            try:
+                rango = obtener_rango_grid_binance(
+                    simbolo="USDTCOP", intervalo="1h", limite=100
+                )
+            except (RuntimeError, OSError, ValueError):
+                if accion != "EVALUAR_GRID_DEMO":
+                    raise
+                # En transición, la falta de un rango fiable no bloquea
+                # la simulación: se conserva el portafolio y no se opera.
+                logger.warning(
+                    "GRID condicional omitido: no hay un rango válido"
+                )
+                decision["accion"] = "ESPERAR"
+                decision["explicacion"] = (
+                    "Transición: no hay un rango GRID fiable; "
+                    "se conserva el portafolio sin operar"
+                )
+            else:
+                if accion == "EVALUAR_GRID_DEMO":
+                    decision["accion"] = "GRID_CONDICIONAL_DEMO"
+                    decision["explicacion"] = (
+                        "Rango válido: evaluar niveles GRID en modo DEMO"
+                    )
+
+        inicial = _crear_portafolio_inicial(solicitud, precio)
+
+        def ejecutar(portafolio):
+            if rango is not None:
+                return _ejecutar_grid_con_rango(portafolio, precio, rango)
+            return ejecutar_decision_demo(
+                portafolio=portafolio,
+                decision=decision,
+                precio=precio,
+            )
+
+        simulacion = ejecutar_sesion_demo(
+            solicitud.sesion_id, inicial, ejecutar
         )
-
-        usdt_inicial = solicitud.usdt_valor_cop / precio
-
-        portafolio = crear_portafolio(
-            cop=solicitud.cop,
-            usdt=usdt_inicial,
-        )
-
-        simulacion = ejecutar_decision_demo(
-            portafolio=portafolio,
-            decision=decision,
-            precio=precio,
-        )
-
         return {
             "proyecto": "COP GRID AI",
             "modo": "DEMO",
             "operaciones_reales": False,
+            "sesion_id": solicitud.sesion_id,
             "precio_referencia": precio,
             "analisis": resultado["analisis"],
             "decision": decision,
             "simulacion": simulacion,
         }
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as error:
+        _respuesta_error(error)
 
-    except (ValueError, RuntimeError) as error:
-        raise HTTPException(
-            status_code=503,
-            detail=str(error),
-        ) from error
+
 @app.post("/simular/grid")
 def simular_grid(solicitud: SimulacionRequest):
-    """Ejecuta una simulación GRID independiente, sin órdenes reales."""
-
+    """Ejecuta GRID DEMO con sesión SQLite transaccional."""
     try:
-        if (
-            not solicitud.cop.is_finite()
-            or not solicitud.usdt_valor_cop.is_finite()
-            or solicitud.cop < 0
-            or solicitud.usdt_valor_cop < 0
-        ):
-            raise ValueError(
-                "Los saldos iniciales deben ser válidos y no negativos"
-            )
-
-        if solicitud.cop == 0 and solicitud.usdt_valor_cop == 0:
-            raise ValueError("El portafolio necesita capital inicial")
-
+        _validar_saldos(solicitud)
         precio = obtener_precio_cerrado()
-
-        usdt_inicial = solicitud.usdt_valor_cop / precio
-
-        portafolio = crear_portafolio(
-            cop=solicitud.cop,
-            usdt=usdt_inicial,
+        rango = obtener_rango_grid_binance(
+            simbolo="USDTCOP", intervalo="1h", limite=100
         )
+        inicial = _crear_portafolio_inicial(solicitud, precio)
 
-        simulacion = ejecutar_grid_automatico_demo(
-            portafolio=portafolio,
-            precio=precio,
-            simbolo="USDTCOP",
-            intervalo="1h",
-            limite=100,
+        def ejecutar(portafolio):
+            return _ejecutar_grid_con_rango(portafolio, precio, rango)
+
+        simulacion = ejecutar_sesion_demo(
+            solicitud.sesion_id, inicial, ejecutar
         )
-
         return {
             "proyecto": "COP GRID AI",
             "modo": "DEMO",
             "operaciones_reales": False,
+            "sesion_id": solicitud.sesion_id,
             "precio_referencia": precio,
             "simulacion": simulacion,
         }
-
-    except (ValueError, RuntimeError) as error:
-        raise HTTPException(
-            status_code=503,
-            detail=str(error),
-        ) from error
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as error:
+        _respuesta_error(error)
