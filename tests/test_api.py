@@ -272,6 +272,14 @@ def test_mercado_grafica_solo_lectura(monkeypatch):
             "low": Decimal("3800"),
             "close": Decimal("3950"),
             "volume": Decimal("12"),
+        }, {
+            "open_time": 9999999990000,
+            "close_time": 9999999999999,
+            "open": Decimal("3950"),
+            "high": Decimal("4050"),
+            "low": Decimal("3900"),
+            "close": Decimal("4000"),
+            "volume": Decimal("15"),
         }],
     )
     monkeypatch.setattr(
@@ -282,6 +290,7 @@ def test_mercado_grafica_solo_lectura(monkeypatch):
     datos = respuesta.json()
     assert datos["simbolo"] == "USDTCOP"
     assert datos["precio_actual"] == 3955
+    assert len(datos["velas"]) == 1
     assert datos["velas"][0]["close"] == 3950
     assert datos["modo"] == "DEMO"
     assert datos["operaciones_reales"] is False
