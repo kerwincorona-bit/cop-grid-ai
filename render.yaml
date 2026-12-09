@@ -1,8 +1,24 @@
+# COP GRID AI: configuración DEMO con persistencia PostgreSQL gratuita.
+# Adopta los recursos existentes; no crea recursos duplicados.
 services:
   - type: web
     name: cop-grid-ai-demo
     runtime: docker
     plan: free
-    branch: audit/fixes-demo-safety
-    autoDeploy: false
+    region: ohio
+    branch: feature/postgres-demo-persistence
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: off
     healthCheckPath: /salud
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cop-grid-ai-demo-db
+          property: connectionString
+
+databases:
+  - name: cop-grid-ai-demo-db
+    plan: free
+    region: ohio
+    postgresMajorVersion: 18
