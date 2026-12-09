@@ -27,7 +27,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 </style></head>
 <body><div class="wrap">
 <header><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><h1>COP GRID AI</h1><p>Mercado · estrategia adaptativa · simulador</p></div><span class="pill">● SOLO DEMO · SIN ÓRDENES REALES</span></div></header>
-<div class="notice">Capital virtual. Los precios y velas proceden de datos públicos de Binance. Las compras y ventas que aparecen aquí son simulaciones, no órdenes enviadas al mercado.</div>
+<div class="notice">Capital virtual. Los precios y velas proceden de datos públicos de Binance. No envía órdenes a Binance: las compras y ventas que aparecen aquí son simulaciones, no órdenes enviadas al mercado.</div>
 <section class="card"><h2>Sesión de prueba</h2>
 <div class="grid"><div><label>Saldo inicial COP</label><input id="cop" type="number" value="500000" min="0"></div><div><label>Valor inicial USDT en COP</label><input id="usdt" type="number" value="500000" min="0"></div><div style="grid-column:1/-1"><label>Identificador de sesión DEMO</label><input id="session" maxlength="80"></div></div>
 <div class="buttons"><button id="analyze" class="alt">Analizar mercado</button><button id="simulate">Simular estrategia</button><button id="grid" class="alt">Simular GRID</button><button id="refresh" class="alt">Actualizar panel</button></div><p id="status" class="muted">Conectando al mercado…</p></section>
