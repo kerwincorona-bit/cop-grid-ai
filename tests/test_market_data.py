@@ -322,3 +322,41 @@ def test_maneja_error_de_binance():
             obtener_precio_actual,
         )
 
+
+
+def test_obtener_libro_ordenes_publico():
+    from app.market_data import obtener_libro_ordenes
+
+    datos = {
+        "lastUpdateId": 123,
+        "bids": [["4000", "2.5"], ["3999", "3"]],
+        "asks": [["4001", "1.5"], ["4002", "2"]],
+    }
+    resultado = consultar_con_respuesta(datos, obtener_libro_ordenes)
+    assert resultado["simbolo"] == "USDTCOP"
+    assert resultado["bids"][0]["precio"] == Decimal("4000")
+    assert resultado["asks"][0]["cantidad"] == Decimal("1.5")
+    assert resultado["operaciones_reales"] is False
+
+
+@pytest.mark.parametrize("datos", [
+    None,
+    [],
+    {},
+    {"bids": "incorrecto", "asks": []},
+    {"bids": [["0", "1"]], "asks": []},
+    {"bids": [["4000", "-1"]], "asks": []},
+    {"bids": [["4000"]], "asks": []},
+])
+def test_rechaza_libro_de_ordenes_invalido(datos):
+    from app.market_data import obtener_libro_ordenes
+
+    with pytest.raises(RuntimeError):
+        consultar_con_respuesta(datos, obtener_libro_ordenes)
+
+
+def test_rechaza_limite_libro_ordenes_invalido():
+    from app.market_data import obtener_libro_ordenes
+
+    with pytest.raises(ValueError):
+        obtener_libro_ordenes(limite=7)
