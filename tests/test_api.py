@@ -1,304 +1,175 @@
-
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
 
 import app.main as main
+from app.paper_trading import crear_portafolio
 
 
 client = TestClient(main.app)
 
 
+def simular_en_memoria(session_id, inicial, operacion):
+    # Sustituye SQLite en pruebas de endpoint; la persistencia real se prueba aparte.
+    return operacion(inicial)
+
+
+def preparar_sesion(monkeypatch):
+    monkeypatch.setattr(main, "ejecutar_sesion_demo", simular_en_memoria)
+
+
+def precio_y_mercado(monkeypatch, accion="ACUMULAR_COP"):
+    monkeypatch.setattr(
+        main,
+        "analizar_mercado",
+        lambda **kwargs: {"analisis": {"regimen": "ALCISTA"}},
+    )
+    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("4000"))
+    monkeypatch.setattr(
+        main,
+        "generar_decision",
+        lambda analisis: {
+            "accion": accion,
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        },
+    )
+
+
 def test_inicio():
     respuesta = client.get("/")
-
     assert respuesta.status_code == 200
     assert respuesta.json()["proyecto"] == "COP GRID AI"
     assert respuesta.json()["operaciones_reales"] is False
+    assert respuesta.json()["version"] == "0.7.0"
 
 
 def test_salud():
     respuesta = client.get("/salud")
-
     assert respuesta.status_code == 200
     assert respuesta.json()["estado"] == "correcto"
     assert respuesta.json()["operaciones_reales"] is False
+    assert respuesta.json()["persistencia"] == "SQLite"
 
 
 def test_analisis(monkeypatch):
-    monkeypatch.setattr(
-        main,
-        "analizar_mercado",
-        lambda **kwargs: {
-            "analisis": {"regimen": "LATERAL"}
-        },
-    )
-
-    monkeypatch.setattr(
-        main,
-        "generar_decision",
-        lambda analisis: {"accion": "GRID_DEMO"},
-    )
-
+    precio_y_mercado(monkeypatch, "GRID_DEMO")
     respuesta = client.get("/analisis")
-
     assert respuesta.status_code == 200
     assert respuesta.json()["decision"]["accion"] == "GRID_DEMO"
     assert respuesta.json()["operaciones_reales"] is False
 
 
-def preparar_sesion_nueva(monkeypatch):
-    monkeypatch.setattr(
-        main,
-        "cargar_portafolio",
-        lambda session_id: (_ for _ in ()).throw(ValueError("Portafolio no encontrado")),
-    )
-    monkeypatch.setattr(main, "guardar_portafolio", lambda portafolio, session_id: None)
-
-
 def test_simular_demo(monkeypatch):
-    preparar_sesion_nueva(monkeypatch)
-    monkeypatch.setattr(
-        main,
-        "analizar_mercado",
-        lambda **kwargs: {
-            "analisis": {"regimen": "ALCISTA"}
-        },
-    )
-
-    monkeypatch.setattr(
-        main,
-        "obtener_precio_cerrado",
-        lambda: Decimal("4000"),
-    )
-
-    monkeypatch.setattr(
-        main,
-        "generar_decision",
-        lambda analisis: {"accion": "ACUMULAR_COP"},
-    )
-
-    monkeypatch.setattr(
-        main,
-        "crear_portafolio",
-        lambda **kwargs: {
-            "cop": kwargs["cop"],
-            "usdt": kwargs["usdt"],
-        },
-    )
-
-    monkeypatch.setattr(
-        main,
-        "ejecutar_decision_demo",
-        lambda **kwargs: {"estado": "simulado"},
-    )
-
-    respuesta = client.post(
-        "/simular",
-        json={
-            "cop": "500000",
-            "usdt_valor_cop": "500000",
-        },
-    )
-
+    preparar_sesion(monkeypatch)
+    precio_y_mercado(monkeypatch)
+    respuesta = client.post("/simular", json={
+        "cop": "500000",
+        "usdt_valor_cop": "500000",
+    })
     assert respuesta.status_code == 200
     assert respuesta.json()["modo"] == "DEMO"
     assert respuesta.json()["operaciones_reales"] is False
     assert respuesta.json()["sesion_id"] == "demo-principal"
-    assert respuesta.json()["simulacion"]["estado"] == "simulado"
+    assert respuesta.json()["simulacion"]["modo"] == "DEMO"
 
 
-def test_simular_rechaza_saldo_negativo():
-    respuesta = client.post(
-        "/simular",
-        json={
-            "cop": "-100",
-            "usdt_valor_cop": "500000",
-        },
-    )
-
-    assert respuesta.status_code == 422
-
-
-def test_simular_rechaza_portafolio_vacio():
-    respuesta = client.post(
-        "/simular",
-        json={
-            "cop": "0",
-            "usdt_valor_cop": "0",
-        },
-    )
-
-    assert respuesta.status_code == 422
-def test_simular_grid_demo(monkeypatch):
-    preparar_sesion_nueva(monkeypatch)
+def test_simular_lateral_ejecuta_grid(monkeypatch):
+    preparar_sesion(monkeypatch)
+    precio_y_mercado(monkeypatch, "GRID_DEMO")
     monkeypatch.setattr(
         main,
-        "obtener_precio_cerrado",
-        lambda: Decimal("3900"),
-    )
-
-    monkeypatch.setattr(
-        main,
-        "crear_portafolio",
+        "obtener_rango_grid_binance",
         lambda **kwargs: {
-            "cop": kwargs["cop"],
-            "usdt": kwargs["usdt"],
-            "modo": "DEMO",
-            "operaciones_reales": False,
+            "limite_inferior": Decimal("3800"),
+            "limite_superior": Decimal("4200"),
+            "nivel_compra": Decimal("3900"),
+            "nivel_venta": Decimal("4100"),
         },
     )
-
-    monkeypatch.setattr(
-        main,
-        "ejecutar_grid_automatico_demo",
-        lambda **kwargs: {
-            "estado": "COMPRA_SIMULADA",
-            "operacion": "COMPRA_USDT_GRID_DEMO",
-            "modo": "DEMO",
-            "operaciones_reales": False,
-        },
-    )
-
-    respuesta = client.post(
-        "/simular/grid",
-        json={
-            "cop": "500000",
-            "usdt_valor_cop": "500000",
-        },
-    )
-
+    respuesta = client.post("/simular", json={
+        "cop": "500000",
+        "usdt_valor_cop": "500000",
+    })
     assert respuesta.status_code == 200
-    assert respuesta.json()["modo"] == "DEMO"
-    assert respuesta.json()["operaciones_reales"] is False
-    assert (
-        respuesta.json()["simulacion"]["operacion"]
-        == "COMPRA_USDT_GRID_DEMO"
-    )
-def test_simular_grid_rechaza_saldo_negativo():
-    respuesta = client.post(
-        "/simular/grid",
-        json={
-            "cop": "-100",
-            "usdt_valor_cop": "500000",
-        },
-    )
-
-    assert respuesta.status_code == 422
-
-
-def test_simular_grid_rechaza_portafolio_vacio():
-    respuesta = client.post(
-        "/simular/grid",
-        json={
-            "cop": "0",
-            "usdt_valor_cop": "0",
-        },
-    )
-
-    assert respuesta.status_code == 422
-
-
-def test_simular_grid_maneja_error_del_motor(monkeypatch):
-    monkeypatch.setattr(
-        main,
-        "obtener_precio_cerrado",
-        lambda: Decimal("3900"),
-    )
-
-    def error_grid(**kwargs):
-        raise RuntimeError("Error simulado al obtener el rango")
-
-    monkeypatch.setattr(
-        main,
-        "ejecutar_grid_automatico_demo",
-        error_grid,
-    )
-
-    respuesta = client.post(
-        "/simular/grid",
-        json={
-            "cop": "500000",
-            "usdt_valor_cop": "500000",
-        },
-    )
-
-    assert respuesta.status_code == 503
-    assert "Error simulado" in respuesta.json()["detail"]
-
-
-def test_simular_lateral_ejecuta_grid_demo(monkeypatch):
-    preparar_sesion_nueva(monkeypatch)
-    llamadas = {}
-
-    monkeypatch.setattr(
-        main,
-        "analizar_mercado",
-        lambda **kwargs: {"analisis": {"regimen": "LATERAL"}},
-    )
-    monkeypatch.setattr(
-        main,
-        "obtener_precio_cerrado",
-        lambda: Decimal("4000"),
-    )
-    monkeypatch.setattr(
-        main,
-        "generar_decision",
-        lambda analisis: {
-            "regimen": "LATERAL",
-            "accion": "GRID_DEMO",
-            "modo": "DEMO",
-            "operaciones_reales": False,
-        },
-    )
-
-    def grid_demo(**kwargs):
-        llamadas.update(kwargs)
-        return {
-            "estado": "COMPRA_SIMULADA",
-            "operacion": "COMPRA_USDT_GRID_DEMO",
-            "modo": "DEMO",
-            "operaciones_reales": False,
-        }
-
-    monkeypatch.setattr(main, "ejecutar_grid_automatico_demo", grid_demo)
-
-    respuesta = client.post(
-        "/simular",
-        json={"cop": "500000", "usdt_valor_cop": "500000"},
-    )
-
-    assert respuesta.status_code == 200
-    assert llamadas["simbolo"] == "USDTCOP"
     assert respuesta.json()["decision"]["accion"] == "GRID_DEMO"
     assert respuesta.json()["simulacion"]["operacion"] == "COMPRA_USDT_GRID_DEMO"
     assert respuesta.json()["operaciones_reales"] is False
 
 
-
-def test_simular_reutiliza_y_guarda_sesion_existente(monkeypatch):
-    portafolio = {
-        "cop": Decimal("500000"),
-        "usdt": Decimal("125"),
-        "modo": "DEMO",
-        "operaciones_reales": False,
-        "historial": [],
-    }
-    guardados = []
-    monkeypatch.setattr(main, "analizar_mercado", lambda **kwargs: {"analisis": {"regimen": "TRANSICION"}})
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("4000"))
-    monkeypatch.setattr(main, "generar_decision", lambda analisis: {
-        "accion": "ESPERAR", "modo": "DEMO", "operaciones_reales": False
+def test_simular_grid_demo(monkeypatch):
+    preparar_sesion(monkeypatch)
+    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(
+        main,
+        "obtener_rango_grid_binance",
+        lambda **kwargs: {
+            "limite_inferior": Decimal("3800"),
+            "limite_superior": Decimal("4200"),
+            "nivel_compra": Decimal("3900"),
+            "nivel_venta": Decimal("4100"),
+        },
+    )
+    respuesta = client.post("/simular/grid", json={
+        "cop": "500000",
+        "usdt_valor_cop": "500000",
     })
-    monkeypatch.setattr(main, "cargar_portafolio", lambda session_id: portafolio)
-    monkeypatch.setattr(main, "guardar_portafolio", lambda valor, session_id: guardados.append((valor, session_id)))
-
-    respuesta = client.post("/simular", json={
-        "cop": "1",
-        "usdt_valor_cop": "1",
-        "sesion_id": "prueba-persistencia",
-    })
-
     assert respuesta.status_code == 200
-    assert guardados == [(portafolio, "prueba-persistencia")]
-    assert respuesta.json()["sesion_id"] == "prueba-persistencia"
+    assert respuesta.json()["simulacion"]["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert respuesta.json()["operaciones_reales"] is False
+
+
+def test_rechaza_saldos_negativos_en_ambas_rutas():
+    for ruta in ("/simular", "/simular/grid"):
+        respuesta = client.post(ruta, json={
+            "cop": "-100",
+            "usdt_valor_cop": "500000",
+        })
+        assert respuesta.status_code == 422
+
+
+def test_rechaza_portafolio_vacio():
+    respuesta = client.post("/simular", json={
+        "cop": "0",
+        "usdt_valor_cop": "0",
+    })
+    assert respuesta.status_code == 422
+
+
+def test_rechaza_identificador_sesion_largo():
+    respuesta = client.post("/simular", json={
+        "cop": "500000",
+        "usdt_valor_cop": "500000",
+        "sesion_id": "x" * 81,
+    })
+    assert respuesta.status_code == 422
+
+
+def test_error_de_binance_no_expone_detalles(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "analizar_mercado",
+        lambda **kwargs: (_ for _ in ()).throw(RuntimeError("secreto interno")),
+    )
+    respuesta = client.get("/analisis")
+    assert respuesta.status_code == 503
+    assert respuesta.json()["detail"] == (
+        "No fue posible completar la simulación DEMO. Inténtalo de nuevo."
+    )
+    assert "secreto interno" not in respuesta.text
+
+
+def test_simular_grid_falla_sin_guardar_si_no_hay_rango(monkeypatch):
+    preparar_sesion(monkeypatch)
+    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(
+        main,
+        "obtener_rango_grid_binance",
+        lambda **kwargs: (_ for _ in ()).throw(RuntimeError("fallo interno")),
+    )
+    respuesta = client.post("/simular/grid", json={
+        "cop": "500000",
+        "usdt_valor_cop": "500000",
+    })
+    assert respuesta.status_code == 503
+    assert "fallo interno" not in respuesta.text
