@@ -30,14 +30,14 @@ def test_analisis(monkeypatch):
         main,
         "analizar_mercado",
         lambda **kwargs: {
-            "analisis": {"regimen": "ALCISTA"}
+            "analisis": {"regimen": "LATERAL"}
         },
     )
 
     monkeypatch.setattr(
         main,
         "generar_decision",
-        lambda analisis: {"accion": "ACUMULAR_COP"},
+        lambda analisis: {"accion": "GRID_DEMO"},
     )
 
     respuesta = client.get("/analisis")
@@ -211,7 +211,7 @@ def test_simular_grid_maneja_error_del_motor(monkeypatch):
         },
     )
 
-    assert respuesta.status_code == 422
+    assert respuesta.status_code == 503
     assert "Error simulado" in respuesta.json()["detail"]
 
 
