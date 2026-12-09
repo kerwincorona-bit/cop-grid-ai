@@ -267,3 +267,38 @@ def obtener_velas(
         velas.append(vela)
 
     return velas
+
+
+def obtener_libro_ordenes(simbolo="USDTCOP", limite=10):
+    """Consulta profundidad pública de Binance; nunca coloca órdenes."""
+    simbolo = _validar_simbolo(simbolo)
+    if isinstance(limite, bool) or not isinstance(limite, int) or limite not in (5, 10, 20):
+        raise ValueError("El límite del libro debe ser 5, 10 o 20")
+
+    datos = _consultar(
+        "/api/v3/depth",
+        {"symbol": simbolo, "limit": limite},
+    )
+    if not isinstance(datos, dict):
+        raise RuntimeError("Binance devolvió un libro de órdenes inválido")
+
+    resultado = {}
+    for lado in ("bids", "asks"):
+        filas = datos.get(lado)
+        if not isinstance(filas, list) or len(filas) > limite:
+            raise RuntimeError("Binance devolvió niveles inválidos")
+        niveles = []
+        for fila in filas:
+            if not isinstance(fila, list) or len(fila) != 2:
+                raise RuntimeError("Binance devolvió un nivel incompleto")
+            precio = _a_decimal(fila[0], "precio del libro")
+            cantidad = _a_decimal(fila[1], "cantidad del libro")
+            if precio <= 0 or cantidad <= 0:
+                raise RuntimeError("Binance devolvió un nivel no válido")
+            niveles.append({"precio": precio, "cantidad": cantidad})
+        resultado[lado] = niveles
+
+    resultado["simbolo"] = simbolo
+    resultado["modo"] = "DATOS_PUBLICOS"
+    resultado["operaciones_reales"] = False
+    return resultado
