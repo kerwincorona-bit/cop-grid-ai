@@ -181,3 +181,55 @@ def test_panel_demo_disponible():
     assert "COP GRID AI" in respuesta.text
     assert "Simular estrategia" in respuesta.text
     assert "No envía órdenes a Binance" in respuesta.text
+
+
+def test_simular_transicion_ejecuta_grid_solo_con_rango_valido(monkeypatch):
+    preparar_sesion(monkeypatch)
+    monkeypatch.setattr(
+        main,
+        "analizar_mercado",
+        lambda **kwargs: {"analisis": {"regimen": "TRANSICION"}},
+    )
+    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(
+        main,
+        "obtener_rango_grid_binance",
+        lambda **kwargs: {
+            "limite_inferior": Decimal("3800"),
+            "limite_superior": Decimal("4200"),
+            "nivel_compra": Decimal("3900"),
+            "nivel_venta": Decimal("4100"),
+        },
+    )
+    respuesta = client.post("/simular", json={
+        "cop": "500000",
+        "usdt_valor_cop": "500000",
+    })
+    assert respuesta.status_code == 200
+    assert respuesta.json()["decision"]["accion"] == "GRID_CONDICIONAL_DEMO"
+    assert respuesta.json()["simulacion"]["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert respuesta.json()["operaciones_reales"] is False
+
+
+def test_simular_transicion_espera_si_no_hay_rango_valido(monkeypatch):
+    preparar_sesion(monkeypatch)
+    monkeypatch.setattr(
+        main,
+        "analizar_mercado",
+        lambda **kwargs: {"analisis": {"regimen": "TRANSICION"}},
+    )
+    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(
+        main,
+        "obtener_rango_grid_binance",
+        lambda **kwargs: (_ for _ in ()).throw(RuntimeError("sin rango")),
+    )
+    respuesta = client.post("/simular", json={
+        "cop": "500000",
+        "usdt_valor_cop": "500000",
+    })
+    assert respuesta.status_code == 200
+    assert respuesta.json()["decision"]["accion"] == "ESPERAR"
+    assert respuesta.json()["simulacion"]["operacion"] == "NINGUNA"
+    assert respuesta.json()["simulacion"]["portafolio"]["historial"] == []
+    assert respuesta.json()["operaciones_reales"] is False
