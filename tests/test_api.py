@@ -282,7 +282,7 @@ def test_mercado_grafica_solo_lectura(monkeypatch):
     datos = respuesta.json()
     assert datos["simbolo"] == "USDTCOP"
     assert datos["precio_actual"] == 3955
-    assert datos["velas"][0]["close"] == "3950"
+    assert datos["velas"][0]["close"] == 3950
     assert datos["modo"] == "DEMO"
     assert datos["operaciones_reales"] is False
 
