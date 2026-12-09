@@ -265,8 +265,8 @@ def test_mercado_grafica_solo_lectura(monkeypatch):
         main,
         "obtener_velas",
         lambda **kwargs: [{
-            "open_time": 1000,
-            "close_time": 2000,
+            "open_time": 9999999990000,
+            "close_time": 9999999999000,
             "open": Decimal("3900"),
             "high": Decimal("4000"),
             "low": Decimal("3800"),
