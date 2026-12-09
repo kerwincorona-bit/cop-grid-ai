@@ -30,14 +30,14 @@ def test_analisis(monkeypatch):
         main,
         "analizar_mercado",
         lambda **kwargs: {
-            "analisis": {"regimen": "LATERAL"}
+            "analisis": {"regimen": "ALCISTA"}
         },
     )
 
     monkeypatch.setattr(
         main,
         "generar_decision",
-        lambda analisis: {"accion": "GRID_DEMO"},
+        lambda analisis: {"accion": "ACUMULAR_COP"},
     )
 
     respuesta = client.get("/analisis")
@@ -52,7 +52,7 @@ def test_simular_demo(monkeypatch):
         main,
         "analizar_mercado",
         lambda **kwargs: {
-            "analisis": {"regimen": "LATERAL"}
+            "analisis": {"regimen": "ALCISTA"}
         },
     )
 
@@ -65,7 +65,7 @@ def test_simular_demo(monkeypatch):
     monkeypatch.setattr(
         main,
         "generar_decision",
-        lambda analisis: {"accion": "GRID_DEMO"},
+        lambda analisis: {"accion": "ACUMULAR_COP"},
     )
 
     monkeypatch.setattr(
@@ -106,7 +106,7 @@ def test_simular_rechaza_saldo_negativo():
         },
     )
 
-    assert respuesta.status_code == 503
+    assert respuesta.status_code == 422
 
 
 def test_simular_rechaza_portafolio_vacio():
@@ -118,7 +118,7 @@ def test_simular_rechaza_portafolio_vacio():
         },
     )
 
-    assert respuesta.status_code == 503
+    assert respuesta.status_code == 422
 def test_simular_grid_demo(monkeypatch):
     monkeypatch.setattr(
         main,
@@ -172,7 +172,7 @@ def test_simular_grid_rechaza_saldo_negativo():
         },
     )
 
-    assert respuesta.status_code == 503
+    assert respuesta.status_code == 422
 
 
 def test_simular_grid_rechaza_portafolio_vacio():
@@ -184,7 +184,7 @@ def test_simular_grid_rechaza_portafolio_vacio():
         },
     )
 
-    assert respuesta.status_code == 503
+    assert respuesta.status_code == 422
 
 
 def test_simular_grid_maneja_error_del_motor(monkeypatch):
@@ -211,5 +211,52 @@ def test_simular_grid_maneja_error_del_motor(monkeypatch):
         },
     )
 
-    assert respuesta.status_code == 503
+    assert respuesta.status_code == 422
     assert "Error simulado" in respuesta.json()["detail"]
+
+
+def test_simular_lateral_ejecuta_grid_demo(monkeypatch):
+    llamadas = {}
+
+    monkeypatch.setattr(
+        main,
+        "analizar_mercado",
+        lambda **kwargs: {"analisis": {"regimen": "LATERAL"}},
+    )
+    monkeypatch.setattr(
+        main,
+        "obtener_precio_cerrado",
+        lambda: Decimal("4000"),
+    )
+    monkeypatch.setattr(
+        main,
+        "generar_decision",
+        lambda analisis: {
+            "regimen": "LATERAL",
+            "accion": "GRID_DEMO",
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        },
+    )
+
+    def grid_demo(**kwargs):
+        llamadas.update(kwargs)
+        return {
+            "estado": "COMPRA_SIMULADA",
+            "operacion": "COMPRA_USDT_GRID_DEMO",
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
+
+    monkeypatch.setattr(main, "ejecutar_grid_automatico_demo", grid_demo)
+
+    respuesta = client.post(
+        "/simular",
+        json={"cop": "500000", "usdt_valor_cop": "500000"},
+    )
+
+    assert respuesta.status_code == 200
+    assert llamadas["simbolo"] == "USDTCOP"
+    assert respuesta.json()["decision"]["accion"] == "GRID_DEMO"
+    assert respuesta.json()["simulacion"]["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert respuesta.json()["operaciones_reales"] is False
