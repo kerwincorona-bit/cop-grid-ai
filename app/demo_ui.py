@@ -2,119 +2,101 @@ DEMO_HTML = r"""
 <!doctype html>
 <html lang="es">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101827">
-<title>COP GRID AI — DEMO</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220"><title>COP GRID AI · Panel DEMO</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
-:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172033;background:#f3f5f8}
-*{box-sizing:border-box}body{margin:0;padding:20px}.wrap{max-width:760px;margin:0 auto}
-header{background:#101827;color:#fff;border-radius:18px;padding:22px;margin-bottom:16px}
-h1{font-size:25px;margin:0 0 6px}header p{margin:0;color:#cbd5e1}
-.notice{background:#fff4d6;border:1px solid #f0d58b;border-radius:12px;padding:12px;margin:14px 0;font-size:14px}
-.card{background:white;border:1px solid #e2e8f0;border-radius:16px;padding:18px;margin:14px 0}
-label{display:block;font-weight:650;font-size:14px;margin:12px 0 6px}
-input{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px}
-.buttons{display:grid;grid-template-columns:1fr;gap:9px;margin-top:16px}
-button{border:0;border-radius:10px;padding:14px;font-size:15px;font-weight:700;background:#1d4ed8;color:white}
-button.secondary{background:#334155}button:disabled{opacity:.55}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;color:#dbeafe;padding:15px;border-radius:12px;min-height:90px;font-size:12px}
-.small{font-size:13px;color:#64748b}.status{font-weight:700}
-@media(min-width:560px){.buttons{grid-template-columns:repeat(3,1fr)}}
-</style>
-</head>
-<body>
-<div class="wrap">
-<header><h1>COP GRID AI</h1><p>Panel de simulación adaptativa · versión DEMO</p></header>
-<div class="notice"><strong>Solo dinero virtual.</strong> Esta aplicación consulta datos públicos y simula operaciones. No envía órdenes a Binance ni necesita claves API.</div>
-<section class="card">
-<h2>Tu cartera de prueba</h2>
-<label for="cop">Saldo inicial en COP</label>
-<input id="cop" type="number" min="0" step="any" value="500000">
-<label for="usdt">Valor inicial de USDT en COP</label>
-<input id="usdt" type="number" min="0" step="any" value="500000">
-<label for="session">Identificador de tu sesión DEMO</label>
-<input id="session" type="text" maxlength="80" autocomplete="off">
-<p class="small">Este identificador mantiene tu saldo e historial entre simulaciones. No lo compartas. Para comenzar desde cero, genera una sesión nueva.</p>
-<div class="buttons">
-<button id="analyze" class="secondary">Analizar mercado</button>
-<button id="simulate">Simular estrategia</button>
-<button id="grid" class="secondary">Simular GRID</button>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e5e7eb;background:#080f1d}
+*{box-sizing:border-box}body{margin:0;padding:14px}.wrap{max-width:1100px;margin:auto}
+header{background:#111c30;border:1px solid #26364f;border-radius:16px;padding:18px;margin-bottom:12px}
+h1{margin:0;font-size:24px}header p,.muted{color:#9caec7;margin:5px 0}
+.pill{display:inline-block;background:#14532d;color:#bbf7d0;border-radius:20px;padding:5px 10px;font-size:12px;font-weight:700}
+.notice{background:#302510;color:#fde68a;border:1px solid #71551c;padding:11px;border-radius:12px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card{background:#111c30;border:1px solid #26364f;border-radius:14px;padding:14px;margin:10px 0;min-width:0}
+.kpi{font-size:22px;font-weight:750;margin-top:6px;overflow-wrap:anywhere}.label{font-size:12px;color:#9caec7}
+input{width:100%;background:#0b1424;color:#fff;border:1px solid #34445d;border-radius:9px;padding:11px;font-size:15px}
+label{display:block;margin:10px 0 5px;font-size:13px;color:#cbd5e1}
+button{border:0;border-radius:9px;padding:12px;background:#2563eb;color:white;font-weight:700}
+button.alt{background:#334155}.buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chartbox{height:280px;position:relative}.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #26364f;white-space:nowrap}th{color:#9caec7}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d;padding:10px;border-radius:8px;font-size:11px}
+.good{color:#86efac}.warn{color:#fcd34d}.bad{color:#fca5a5}
+@media(min-width:700px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.layout{display:grid;grid-template-columns:2fr 1fr;gap:10px}}
+</style></head>
+<body><div class="wrap">
+<header><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><h1>COP GRID AI</h1><p>Mercado · estrategia adaptativa · simulador</p></div><span class="pill">● SOLO DEMO · SIN ÓRDENES REALES</span></div></header>
+<div class="notice">Capital virtual. Los precios y velas proceden de datos públicos de Binance. No envía órdenes a Binance: las compras y ventas que aparecen aquí son simulaciones, no órdenes enviadas al mercado.</div>
+<section class="card"><h2>Sesión de prueba</h2>
+<div class="grid"><div><label>Saldo inicial COP</label><input id="cop" type="number" value="500000" min="0"></div><div><label>Valor inicial USDT en COP</label><input id="usdt" type="number" value="500000" min="0"></div><div style="grid-column:1/-1"><label>Identificador de sesión DEMO</label><input id="session" maxlength="80"></div></div>
+<div class="buttons"><button id="analyze" class="alt">Analizar mercado</button><button id="simulate">Simular estrategia</button><button id="grid" class="alt">Simular GRID</button><button id="refresh" class="alt">Actualizar panel</button></div><p id="status" class="muted">Conectando al mercado…</p></section>
+<div class="grid">
+<div class="card"><div class="label">USDTCOP · último precio</div><div id="price" class="kpi">—</div><div id="market-time" class="muted">Esperando datos</div></div>
+<div class="card"><div class="label">Régimen detectado</div><div id="regime" class="kpi">—</div><div id="action" class="muted">Sin análisis reciente</div></div>
+<div class="card"><div class="label">Saldo COP</div><div id="balance-cop" class="kpi">—</div><div class="muted">Cartera virtual</div></div>
+<div class="card"><div class="label">Saldo USDT</div><div id="balance-usdt" class="kpi">—</div><div class="muted">Cartera virtual</div></div>
 </div>
-<p class="small status" id="status" aria-live="polite">Listo para probar.</p>
-</section>
-<section class="card">
-<h2>Resultado</h2>
-<pre id="result">Los resultados aparecerán aquí.</pre>
-<p class="small"><a href="/docs">Abrir documentación de la API</a> · <a href="/salud">Estado del servicio</a></p>
-</section>
+<div class="layout">
+<div>
+<section class="card"><h2>Gráfica del mercado USDTCOP</h2><p class="muted">Cierres de velas de 1 hora · actualización automática cada 30 segundos</p><div class="chartbox"><canvas id="marketChart"></canvas></div></section>
+<section class="card"><h2>Historial de operaciones simuladas</h2><div class="scroll"><table><thead><tr><th>Tipo</th><th>Precio</th><th>COP utilizados</th><th>USDT</th><th>Comisión</th></tr></thead><tbody id="orders"><tr><td colspan="5">Todavía no hay operaciones registradas.</td></tr></tbody></table></div></section>
+</div>
+<div>
+<section class="card"><h2>Distribución de cartera</h2><div class="chartbox" style="height:210px"><canvas id="portfolioChart"></canvas></div><p id="total" class="kpi">—</p><p class="muted">Valor total estimado en COP</p></section>
+<section class="card"><h2>Estado de la prueba</h2><p id="session-state" class="muted">Comprobando sesión…</p><p id="last-result" class="muted">Sin simulaciones en esta carga.</p><p class="muted">Órdenes pendientes: este simulador registra ejecuciones virtuales inmediatas; no mantiene libro de órdenes pendientes.</p></section>
+</div></div>
+<section class="card"><h2>Detalle técnico de la última prueba</h2><pre id="result">Aquí aparecerán el análisis, la decisión y el resultado DEMO.</pre></section>
+<p class="muted">API: <a href="/docs" style="color:#93c5fd">documentación</a> · <a href="/salud" style="color:#93c5fd">salud</a></p>
 </div>
 <script>
 (() => {
- const $ = (id) => document.getElementById(id);
- const STORAGE_KEY = "cop-grid-ai-demo-session-v1";
- const newSession = () => "demo-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(16).slice(2));
- const savedSession = localStorage.getItem(STORAGE_KEY);
- if (savedSession && savedSession.length <= 80) $("session").value = savedSession;
- else {
-   $("session").value = newSession();
-   localStorage.setItem(STORAGE_KEY, $("session").value);
- }
- const setStatus = (value) => $("status").textContent = value;
- async function verificarSesion() {
-   const id = $("session").value.trim();
-   if (!id) return;
-   try {
-     const response = await fetch("/sesion/" + encodeURIComponent(id) + "/estado");
-     const data = await response.json();
-     if (response.ok && data.existe) setStatus("Sesión anterior recuperada desde " + data.persistencia + ".");
-     else if (response.ok) setStatus("Sesión nueva: se guardará al realizar la primera simulación.");
-     else setStatus("No se pudo comprobar la sesión. Puedes continuar en DEMO.");
-   } catch (_) {
-     setStatus("Sin conexión para comprobar la sesión. El identificador quedó guardado en este dispositivo.");
-   }
- }
- $("session").addEventListener("change", () => {
-   localStorage.setItem(STORAGE_KEY, $("session").value.trim());
-   verificarSesion();
- });
- const show = (value) => $("result").textContent = JSON.stringify(value,null,2);
- async function request(path, body) {
-   for (const id of ["analyze","simulate","grid"]) $(id).disabled = true;
-   localStorage.setItem(STORAGE_KEY, $("session").value.trim());
-   setStatus("Consultando datos y ejecutando la simulación...");
-   try {
-     const response = await fetch(path, body ? {
-       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)
-     } : {});
-     const data = await response.json();
-     show(data);
-     setStatus(response.ok ? "Operación DEMO completada." : "No se pudo completar. Revisa el resultado.");
-   } catch (error) {
-     show({error:"No se pudo conectar con el servidor. Intenta de nuevo."});
-     setStatus("Error de conexión.");
-   } finally {
-     for (const id of ["analyze","simulate","grid"]) $(id).disabled = false;
-   }
- }
- function payload() {
-   const cop = $("cop").value, usdt = $("usdt").value, sesion_id = $("session").value.trim();
-   if (!cop || !usdt || !sesion_id || Number(cop)<0 || Number(usdt)<0 || (Number(cop)===0 && Number(usdt)===0)) {
-     setStatus("Revisa los saldos y el identificador de sesión."); return null;
-   }
-   return {cop,usdt_valor_cop:usdt,sesion_id};
- }
- $("analyze").addEventListener("click", () => request("/analisis"));
- $("simulate").addEventListener("click", () => {const p=payload();if(p)request("/simular",p);});
- $("grid").addEventListener("click", () => {const p=payload();if(p)request("/simular/grid",p);});
- const session = $("session");
- const regenerate = document.createElement("button");
- regenerate.type="button";regenerate.className="secondary";regenerate.textContent="Crear sesión nueva";
- regenerate.addEventListener("click",()=>{session.value=newSession();localStorage.setItem(STORAGE_KEY,session.value);setStatus("Sesión nueva creada; comenzará con los saldos indicados.");});
- $("session").insertAdjacentElement("afterend",regenerate);
- verificarSesion();
+const $=id=>document.getElementById(id), KEY="cop-grid-ai-demo-session-v1";
+const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
+$("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
+let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null;
+const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
+const show=v=>$("result").textContent=JSON.stringify(v,null,2);
+async function get(url,opts){const r=await fetch(url,opts);const d=await r.json();if(!r.ok)throw Error(d.detail||"Error de servidor");return d;}
+function drawPortfolio(p,price){
+ if(!p)return;lastPortfolio=p;
+ const cop=Number(p.cop||0),usdt=Number(p.usdt||0),usdtCop=usdt*Number(price||0);
+ $("balance-cop").textContent=money(cop)+" COP";$("balance-usdt").textContent=money(usdt)+" USDT";
+ $("total").textContent=money(cop+usdtCop)+" COP";
+ if(portfolioChart)portfolioChart.destroy();
+ portfolioChart=new Chart($("portfolioChart"),{type:"doughnut",data:{labels:["COP","USDT (valor COP)"],datasets:[{data:[cop,usdtCop]}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:"#dbeafe"}}}}});
+ const rows=(p.historial||[]).slice().reverse();
+ $("orders").innerHTML=rows.length?rows.map(o=>'<tr><td class="good">'+(o.tipo||"OPERACIÓN")+'</td><td>'+money(o.precio)+'</td><td>'+money(o.cop_utilizados||o.cop_recibidos||0)+'</td><td>'+money(o.usdt_recibidos||o.usdt_utilizados||0)+'</td><td>'+String(Number(o.comision||0)*100)+'%</td></tr>').join(""):'<tr><td colspan="5">No hay operaciones ejecutadas todavía. Una decisión ESPERAR o SIN_NIVEL_ACTIVADO es válida y no crea una orden.</td></tr>';
+}
+async function market(){
+ try{const d=await get("/mercado/grafica");$("price").textContent=money(d.precio_actual)+" COP";$("market-time").textContent="Datos públicos · "+new Date().toLocaleTimeString("es-CO");
+ const labels=d.velas.map(x=>new Date(x.open_time).toLocaleString("es-CO",{day:"2-digit",hour:"2-digit",minute:"2-digit"}));
+ if(marketChart)marketChart.destroy();
+ marketChart=new Chart($("marketChart"),{type:"line",data:{labels,datasets:[{label:"Cierre USDTCOP",data:d.velas.map(x=>Number(x.close)),borderColor:"#60a5fa",backgroundColor:"rgba(96,165,250,.12)",fill:true,tension:.2,pointRadius:0,borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,interaction:{intersect:false,mode:"index"},plugins:{legend:{labels:{color:"#dbeafe"}}},scales:{x:{ticks:{color:"#9caec7",maxTicksLimit:7},grid:{color:"#26364f"}},y:{ticks:{color:"#9caec7"},grid:{color:"#26364f"}}}}});
+ if(lastPortfolio)drawPortfolio(lastPortfolio,d.precio_actual);
+ }catch(e){$("market-time").textContent="No se pudo cargar el mercado: "+e.message;}
+}
+async function sessionState(){
+ try{const id=$("session").value.trim();const d=await get("/sesion/"+encodeURIComponent(id)+"/estado");$("session-state").textContent=d.existe?"Sesión recuperada en "+d.persistencia+".":"Sesión nueva; se inicializará al simular.";if(d.existe){const s=await get("/sesion/"+encodeURIComponent(id)+"/resumen");drawPortfolio(s.portafolio,Number($("price").textContent.replace(/[^0-9,.-]/g,"").replace(".","").replace(",", "."))||0);}}
+ catch(e){$("session-state").textContent="No se pudo recuperar la sesión: "+e.message;}
+}
+async function run(path,body){
+ ["analyze","simulate","grid","refresh"].forEach(x=>$(x).disabled=true);$("status").textContent="Ejecutando consulta DEMO…";
+ try{const d=await get(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:undefined);show(d);
+ const a=d.analisis||d.resultado?.analisis,dec=d.decision||d.resultado?.decision;
+ if(a){lastAnalysis=a;$("regime").textContent=a.regimen||a.regimen_detectado||"Analizado";}
+ if(dec){$("action").textContent=(dec.accion||"")+(dec.explicacion?" · "+dec.explicacion:"");}
+ if(d.simulacion?.portafolio)drawPortfolio(d.simulacion.portafolio,d.precio_referencia);
+ if(d.simulacion){$("last-result").textContent="Estado: "+(d.simulacion.estado||"registrado")+" · Operación: "+(d.simulacion.operacion||"ninguna");}
+ $("status").textContent="Consulta completada · "+new Date().toLocaleTimeString("es-CO");
+ }catch(e){$("status").textContent="No se completó: "+e.message;show({error:e.message});}
+ finally{["analyze","simulate","grid","refresh"].forEach(x=>$(x).disabled=false);}
+}
+function payload(){const cop=$("cop").value,usdt=$("usdt").value,id=$("session").value.trim();if(!cop||!usdt||!id||Number(cop)<0||Number(usdt)<0||(!Number(cop)&&!Number(usdt))){$("status").textContent="Revisa los saldos y la sesión.";return null;}localStorage.setItem(KEY,id);return {cop,usdt_valor_cop:usdt,sesion_id:id};}
+$("session").addEventListener("change",()=>{localStorage.setItem(KEY,$("session").value.trim());sessionState();});
+$("analyze").onclick=()=>run("/analisis");$("simulate").onclick=()=>{const p=payload();if(p)run("/simular",p);};$("grid").onclick=()=>{const p=payload();if(p)run("/simular/grid",p);};
+$("refresh").onclick=async()=>{await market();await sessionState();};
+market().then(sessionState);setInterval(market,30000);
 })();
-</script>
-</body>
-</html>
+</script></body></html>
 """
