@@ -265,8 +265,8 @@ def test_mercado_grafica_solo_lectura(monkeypatch):
         main,
         "obtener_velas",
         lambda **kwargs: [{
-            "open_time": 1000,
-            "close_time": 2000,
+            "open_time": 1700000000000,
+            "close_time": 1700000001000,
             "open": Decimal("3900"),
             "high": Decimal("4000"),
             "low": Decimal("3800"),
@@ -341,3 +341,48 @@ def test_mercado_grafica_falla_si_no_hay_velas_cerradas(monkeypatch):
     assert respuesta.json()["detail"] == (
         "No fue posible completar la simulación DEMO. Inténtalo de nuevo."
     )
+
+
+def test_mercado_grafica_acepta_intervalo_seleccionado(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "obtener_velas",
+        lambda **kwargs: [{
+            "open_time": 1700000000000,
+            "close_time": 1700000001000,
+            "open": Decimal("3900"),
+            "high": Decimal("4100"),
+            "low": Decimal("3800"),
+            "close": Decimal("4000"),
+            "volume": Decimal("10"),
+        }],
+    )
+    monkeypatch.setattr(
+        main,
+        "obtener_precio_actual",
+        lambda **kwargs: Decimal("4001"),
+    )
+    respuesta = client.get("/mercado/grafica?intervalo=5m")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["intervalo"] == "5m"
+    assert respuesta.json()["velas"][0]["close"] == 4000
+    assert respuesta.json()["operaciones_reales"] is False
+
+
+def test_mercado_libro_publico_solo_lectura(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "obtener_libro_ordenes",
+        lambda **kwargs: {
+            "simbolo": "USDTCOP",
+            "bids": [{"precio": Decimal("4000"), "cantidad": Decimal("2")}],
+            "asks": [{"precio": Decimal("4001"), "cantidad": Decimal("3")}],
+            "modo": "DATOS_PUBLICOS",
+            "operaciones_reales": False,
+        },
+    )
+    respuesta = client.get("/mercado/libro")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["simbolo"] == "USDTCOP"
+    assert respuesta.json()["bids"][0]["precio"] == 4000
+    assert respuesta.json()["operaciones_reales"] is False

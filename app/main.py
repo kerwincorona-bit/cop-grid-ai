@@ -4,13 +4,13 @@ from decimal import Decimal
 from uuid import uuid4
 import psycopg
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from app.config import INITIAL_COP, INITIAL_USDT_VALUE_COP
 from app.market_analysis import analizar_mercado
-from app.market_data import obtener_velas, obtener_precio_actual
+from app.market_data import obtener_velas, obtener_precio_actual, obtener_libro_ordenes
 from app.decision_engine import generar_decision
 from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
@@ -148,10 +148,10 @@ def panel_demo():
 
 
 @app.get("/mercado/grafica")
-def mercado_grafica():
+def mercado_grafica(intervalo: str = Query(default="1h", max_length=3)):
     """Datos públicos para la gráfica del panel; no crea órdenes."""
     try:
-        velas_obtenidas = obtener_velas(simbolo="USDTCOP", intervalo="1h", limite=72)
+        velas_obtenidas = obtener_velas(simbolo="USDTCOP", intervalo=intervalo, limite=72)
         ahora_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
         velas = [
             vela for vela in velas_obtenidas
@@ -162,7 +162,7 @@ def mercado_grafica():
         precio = obtener_precio_actual(simbolo="USDTCOP")
         return {
             "simbolo": "USDTCOP",
-            "intervalo": "1h",
+            "intervalo": intervalo,
             "precio_actual": precio,
             "velas": [
                 {
@@ -179,6 +179,15 @@ def mercado_grafica():
             "modo": "DEMO",
             "operaciones_reales": False,
         }
+    except (ValueError, RuntimeError) as error:
+        _respuesta_error(error)
+
+
+@app.get("/mercado/libro")
+def mercado_libro():
+    """Profundidad pública real de Binance en modo de solo lectura."""
+    try:
+        return obtener_libro_ordenes(simbolo="USDTCOP", limite=10)
     except (ValueError, RuntimeError) as error:
         _respuesta_error(error)
 
