@@ -1,17 +1,49 @@
-"""Almacenamiento transaccional de portafolios DEMO con SQLite."""
+"""Almacenamiento transaccional de portafolios DEMO.
+
+Usa PostgreSQL cuando DATABASE_URL está configurada (Render) y SQLite
+para desarrollo local y pruebas unitarias. Nunca permite modo REAL.
+"""
 
 import json
+import os
 import sqlite3
 from decimal import Decimal
 from pathlib import Path
 from typing import Callable
+
+import psycopg
 
 
 DB_PATH = Path("data/cop_grid_demo.db")
 TIMEOUT_SECONDS = 30
 
 
-def _conectar(ruta_db):
+def _usar_postgres(ruta_db):
+    return ruta_db == DB_PATH and bool(os.getenv("DATABASE_URL"))
+
+
+def _conectar(ruta_db=DB_PATH):
+    if _usar_postgres(ruta_db):
+        url = os.environ["DATABASE_URL"].strip()
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://"):]
+        conexion = psycopg.connect(url, connect_timeout=10)
+        try:
+            conexion.execute(
+                """
+                CREATE TABLE IF NOT EXISTS portafolios (
+                    id TEXT PRIMARY KEY,
+                    datos TEXT NOT NULL
+                )
+                """
+            )
+            conexion.commit()
+        except Exception:
+            conexion.rollback()
+            conexion.close()
+            raise
+        return conexion
+
     ruta = Path(ruta_db)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     conexion = sqlite3.connect(
@@ -30,6 +62,22 @@ def _conectar(ruta_db):
         """
     )
     return conexion
+
+
+def tipo_persistencia():
+    return "PostgreSQL" if _usar_postgres(DB_PATH) else "SQLite"
+
+
+def comprobar_persistencia():
+    conexion = _conectar()
+    try:
+        conexion.execute("SELECT 1").fetchone()
+    finally:
+        conexion.close()
+    return {
+        "persistencia": tipo_persistencia(),
+        "conectada": True,
+    }
 
 
 def _serializar(valor):
@@ -90,14 +138,27 @@ def _deserializar(datos):
 def _guardar_en_conexion(conexion, portafolio, portafolio_id):
     _validar_demo(portafolio)
     datos = json.dumps(portafolio, default=_serializar, ensure_ascii=False)
+    marcador = "%s" if isinstance(conexion, psycopg.Connection) else "?"
     conexion.execute(
-        """
+        f"""
         INSERT INTO portafolios (id, datos)
-        VALUES (?, ?)
+        VALUES ({marcador}, {marcador})
         ON CONFLICT(id) DO UPDATE SET datos = excluded.datos
         """,
         (portafolio_id, datos),
     )
+
+
+def _iniciar_transaccion(conexion, portafolio_id=None):
+    if isinstance(conexion, psycopg.Connection):
+        # Bloqueo transaccional por sesión: también protege la primera escritura,
+        # cuando todavía no existe una fila que pueda bloquearse con FOR UPDATE.
+        conexion.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (portafolio_id,),
+        )
+    else:
+        conexion.execute("BEGIN IMMEDIATE")
 
 
 def guardar_portafolio(portafolio, portafolio_id, ruta_db=DB_PATH):
@@ -105,7 +166,7 @@ def guardar_portafolio(portafolio, portafolio_id, ruta_db=DB_PATH):
     _validar_demo(portafolio)
     conexion = _conectar(ruta_db)
     try:
-        conexion.execute("BEGIN IMMEDIATE")
+        _iniciar_transaccion(conexion, portafolio_id)
         _guardar_en_conexion(conexion, portafolio, portafolio_id)
         conexion.commit()
     except Exception:
@@ -125,8 +186,9 @@ def cargar_portafolio(portafolio_id, ruta_db=DB_PATH):
     _validar_identificador(portafolio_id)
     conexion = _conectar(ruta_db)
     try:
+        marcador = "%s" if isinstance(conexion, psycopg.Connection) else "?"
         fila = conexion.execute(
-            "SELECT datos FROM portafolios WHERE id = ?",
+            f"SELECT datos FROM portafolios WHERE id = {marcador}",
             (portafolio_id,),
         ).fetchone()
     finally:
@@ -142,11 +204,11 @@ def ejecutar_sesion_demo(
     operacion: Callable[[dict], dict],
     ruta_db=DB_PATH,
 ):
-    """Lee, simula y guarda una sesión bajo un único bloqueo/commit SQLite.
+    """Lee, simula y guarda una sesión dentro de una transacción atómica.
 
-    BEGIN IMMEDIATE serializa las escrituras de sesiones, evitando que dos
-    solicitudes lean el mismo saldo y se sobrescriban. Cualquier excepción
-    revierte la transacción completa.
+    PostgreSQL usa un advisory lock transaccional por ID, incluso para
+    sesiones nuevas. SQLite conserva BEGIN IMMEDIATE para pruebas locales.
+    Cualquier excepción revierte la transacción completa.
     """
     _validar_identificador(portafolio_id)
     _validar_demo(portafolio_inicial)
@@ -155,9 +217,10 @@ def ejecutar_sesion_demo(
 
     conexion = _conectar(ruta_db)
     try:
-        conexion.execute("BEGIN IMMEDIATE")
+        _iniciar_transaccion(conexion, portafolio_id)
+        marcador = "%s" if isinstance(conexion, psycopg.Connection) else "?"
         fila = conexion.execute(
-            "SELECT datos FROM portafolios WHERE id = ?",
+            f"SELECT datos FROM portafolios WHERE id = {marcador}",
             (portafolio_id,),
         ).fetchone()
         if fila is None:
