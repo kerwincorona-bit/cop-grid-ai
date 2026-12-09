@@ -318,18 +318,23 @@ def test_grid_automatico_no_modifica_portafolio_si_falla_rango(
 
 
 @pytest.mark.parametrize(
-    "cop,usdt,precio,esperada",
+    "porcentaje_inicial,precio,esperada",
     [
-        ("399990", "150", 4100, "VENTA_USDT_GRID_DEMO"),
-        ("600010", "100", 3900, "COMPRA_USDT_GRID_DEMO"),
-        ("399990", "150", 3900, "NINGUNA"),
-        ("600010", "100", 4100, "NINGUNA"),
+        ("0.39999", 4100, "VENTA_USDT_GRID_DEMO"),
+        ("0.60001", 3900, "COMPRA_USDT_GRID_DEMO"),
+        ("0.39999", 3900, "NINGUNA"),
+        ("0.60001", 4100, "NINGUNA"),
     ],
 )
 def test_limites_grid_ligeramente_fuera_del_rango(
-    cop, usdt, precio, esperada
+    porcentaje_inicial, precio, esperada
 ):
-    portafolio = crear_portafolio(Decimal(cop), Decimal(usdt))
+    cop = Decimal("500000")
+    porcentaje = Decimal(porcentaje_inicial)
+    total = cop / porcentaje
+    usdt = (total - cop) / Decimal(precio)
+    portafolio = crear_portafolio(cop, usdt)
+
     resultado = ejecutar_grid_demo(
         portafolio,
         precio=precio,
@@ -339,7 +344,10 @@ def test_limites_grid_ligeramente_fuera_del_rango(
         nivel_venta=4100,
     )
     assert resultado["operacion"] == esperada
-    assert Decimal("0.40") <= resultado["porcentaje_cop"] <= Decimal("0.60")
+    if esperada == "NINGUNA":
+        assert abs(resultado["porcentaje_cop"] - porcentaje) < Decimal("1e-20")
+    else:
+        assert Decimal("0.40") <= resultado["porcentaje_cop"] <= Decimal("0.60")
 
 
 def test_bloqueo_grid_se_conserva_despues_de_rebalanceo_adaptativo():
