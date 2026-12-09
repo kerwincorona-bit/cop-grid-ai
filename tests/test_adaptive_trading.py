@@ -194,3 +194,43 @@ def test_no_opera_sin_capital():
 
     assert resultado["estado"] == "SIN_CAPITAL"
     assert resultado["operacion"] == "NINGUNA"
+
+
+def test_rebalancea_a_la_baja_si_cop_supera_objetivo_alcista():
+    # 75% COP: el régimen alcista debe volver al objetivo del 60%.
+    portafolio = crear_portafolio(750000, Decimal("62.5"))
+    resultado = ejecutar_decision_demo(
+        portafolio, crear_decision("ACUMULAR_COP"), 4000
+    )
+    assert resultado["operacion"] == "COMPRA_USDT_DEMO"
+    assert abs(resultado["porcentaje_cop"] - Decimal("0.60")) < PRECISION
+
+
+def test_rebalancea_al_alza_si_cop_esta_bajo_minimo_alcista():
+    # 30% COP: el régimen alcista debe recuperar el objetivo del 60%.
+    portafolio = crear_portafolio(300000, Decimal("175"))
+    resultado = ejecutar_decision_demo(
+        portafolio, crear_decision("ACUMULAR_COP"), 4000
+    )
+    assert resultado["operacion"] == "VENTA_USDT_DEMO"
+    assert abs(resultado["porcentaje_cop"] - Decimal("0.60")) < PRECISION
+
+
+def test_rebalancea_a_la_baja_si_cop_supera_objetivo_bajista():
+    # 70% COP: el régimen bajista debe regresar al objetivo del 40%.
+    portafolio = crear_portafolio(700000, Decimal("75"))
+    resultado = ejecutar_decision_demo(
+        portafolio, crear_decision("ACUMULAR_USDT"), 4000
+    )
+    assert resultado["operacion"] == "COMPRA_USDT_DEMO"
+    assert abs(resultado["porcentaje_cop"] - Decimal("0.40")) < PRECISION
+
+
+def test_rebalancea_al_alza_si_cop_esta_bajo_objetivo_bajista():
+    # 25% COP: el régimen bajista debe recuperar el objetivo del 40%.
+    portafolio = crear_portafolio(250000, Decimal("187.5"))
+    resultado = ejecutar_decision_demo(
+        portafolio, crear_decision("ACUMULAR_USDT"), 4000
+    )
+    assert resultado["operacion"] == "VENTA_USDT_DEMO"
+    assert abs(resultado["porcentaje_cop"] - Decimal("0.40")) < PRECISION
