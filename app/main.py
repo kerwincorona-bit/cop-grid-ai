@@ -253,5 +253,5 @@ def simular_grid(solicitud: SimulacionRequest):
             "precio_referencia": precio,
             "simulacion": simulacion,
         }
-    except (ValueError, RuntimeError, OSError, sqlite3.Error) as error:
+    except (ValueError, RuntimeError, OSError, psycopg.Error) as error:
         _respuesta_error(error)
