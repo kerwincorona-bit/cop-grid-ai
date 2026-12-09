@@ -87,7 +87,8 @@ async function book(){
   $("book-time").textContent="Libro público actualizado · "+new Date().toLocaleTimeString("es-CO")+" · Solo lectura";
  }catch(e){$("book-time").textContent="Libro no disponible: "+e.message;}
 }
-\nasync function sessionState(){
+
+async function sessionState(){
  try{const id=$("session").value.trim();const d=await get("/sesion/"+encodeURIComponent(id)+"/estado");$("session-state").textContent=d.existe?"Sesión recuperada en "+d.persistencia+".":"Sesión nueva; se inicializará al simular.";if(d.existe){const s=await get("/sesion/"+encodeURIComponent(id)+"/resumen");drawPortfolio(s.portafolio,Number($("price").textContent.replace(/[^0-9,.-]/g,"").replace(".","").replace(",", "."))||0);}}
  catch(e){$("session-state").textContent="No se pudo recuperar la sesión: "+e.message;}
 }
