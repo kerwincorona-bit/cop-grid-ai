@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.config import INITIAL_COP, INITIAL_USDT_VALUE_COP
@@ -10,14 +11,15 @@ from app.market_data import obtener_velas
 from app.decision_engine import generar_decision
 from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
-from app.grid_strategy import ejecutar_grid_automatico_demo
-from app.demo_storage import guardar_portafolio, cargar_portafolio
+from app.grid_strategy import ejecutar_grid_demo
+from app.grid_range import obtener_rango_grid_binance
+from app.demo_storage import ejecutar_sesion_demo
 
 
 app = FastAPI(
     title="COP GRID AI",
-    description="Bot adaptativo USDTCOP en simulación",
-    version="0.6.0",
+    description="Bot adaptativo USDTCOP en simulación DEMO",
+    version="0.7.0",
 )
 
 
@@ -45,31 +47,34 @@ def _validar_saldos(solicitud):
         raise ValueError("El identificador de sesión debe tener entre 1 y 80 caracteres")
 
 
-def _obtener_portafolio_sesion(solicitud, precio):
-    """Recupera el portafolio de la sesión o crea uno por primera vez."""
-
-    try:
-        return cargar_portafolio(solicitud.sesion_id)
-    except ValueError as error:
-        if str(error) != "Portafolio no encontrado":
-            raise
-
+def _crear_portafolio_inicial(solicitud, precio):
     usdt_inicial = solicitud.usdt_valor_cop / precio
     return crear_portafolio(cop=solicitud.cop, usdt=usdt_inicial)
 
 
-def _guardar_portafolio_sesion(solicitud, portafolio):
-    guardar_portafolio(portafolio, solicitud.sesion_id)
-
-
 def _respuesta_error(error):
-    codigo = 422 if isinstance(error, ValueError) else 503
-    raise HTTPException(status_code=codigo, detail=str(error)) from error
+    if isinstance(error, ValueError):
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
+        ) from error
+    # No exponer detalles internos, rutas, consultas SQL ni respuestas privadas.
+    raise HTTPException(
+        status_code=503,
+        detail="No fue posible completar la simulación DEMO. Inténtalo de nuevo.",
+    ) from error
+
+
+@app.exception_handler(Exception)
+async def error_interno_handler(request: Request, exc: Exception):
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Error interno del servidor."},
+    )
 
 
 def obtener_precio_cerrado():
     """Obtiene el último precio de una vela ya cerrada."""
-
     velas = obtener_velas(simbolo="USDTCOP", intervalo="1h", limite=100)
     if not isinstance(velas, list) or not velas:
         raise RuntimeError("No hay velas disponibles")
@@ -85,6 +90,17 @@ def obtener_precio_cerrado():
     return precio
 
 
+def _ejecutar_grid_con_rango(portafolio, precio, rango):
+    return ejecutar_grid_demo(
+        portafolio=portafolio,
+        precio=precio,
+        limite_inferior=rango["limite_inferior"],
+        limite_superior=rango["limite_superior"],
+        nivel_compra=rango["nivel_compra"],
+        nivel_venta=rango["nivel_venta"],
+    )
+
+
 @app.get("/")
 def inicio():
     return {
@@ -92,7 +108,8 @@ def inicio():
         "estado": "Activo",
         "modo": "DEMO",
         "operaciones_reales": False,
-        "mensaje": "Sistema adaptativo en construcción",
+        "version": app.version,
+        "mensaje": "Sistema de simulación adaptativa",
     }
 
 
@@ -102,6 +119,7 @@ def salud():
         "estado": "correcto",
         "modo": "DEMO",
         "operaciones_reales": False,
+        "persistencia": "SQLite",
     }
 
 
@@ -123,31 +141,34 @@ def analisis():
 
 @app.post("/simular")
 def simular(solicitud: SimulacionRequest):
-    """Ejecuta y persiste la sesión adaptativa exclusivamente en DEMO."""
-
+    """Simula una decisión adaptativa con lectura-modificación-guardado atómico."""
     try:
         _validar_saldos(solicitud)
         resultado = analizar_mercado(simbolo="USDTCOP", intervalo="1h", limite=100)
         precio = obtener_precio_cerrado()
         decision = generar_decision(resultado["analisis"])
-        portafolio = _obtener_portafolio_sesion(solicitud, precio)
 
-        if decision["accion"] == "GRID_DEMO":
-            simulacion = ejecutar_grid_automatico_demo(
-                portafolio=portafolio,
-                precio=precio,
-                simbolo="USDTCOP",
-                intervalo="1h",
-                limite=100,
+        # Consultas externas antes de abrir la transacción SQLite.
+        rango = None
+        if decision.get("accion") == "GRID_DEMO":
+            rango = obtener_rango_grid_binance(
+                simbolo="USDTCOP", intervalo="1h", limite=100
             )
-        else:
-            simulacion = ejecutar_decision_demo(
+
+        inicial = _crear_portafolio_inicial(solicitud, precio)
+
+        def ejecutar(portafolio):
+            if rango is not None:
+                return _ejecutar_grid_con_rango(portafolio, precio, rango)
+            return ejecutar_decision_demo(
                 portafolio=portafolio,
                 decision=decision,
                 precio=precio,
             )
 
-        _guardar_portafolio_sesion(solicitud, portafolio)
+        simulacion = ejecutar_sesion_demo(
+            solicitud.sesion_id, inicial, ejecutar
+        )
         return {
             "proyecto": "COP GRID AI",
             "modo": "DEMO",
@@ -158,26 +179,27 @@ def simular(solicitud: SimulacionRequest):
             "decision": decision,
             "simulacion": simulacion,
         }
-    except (ValueError, RuntimeError) as error:
+    except (ValueError, RuntimeError, OSError) as error:
         _respuesta_error(error)
 
 
 @app.post("/simular/grid")
 def simular_grid(solicitud: SimulacionRequest):
-    """Ejecuta y persiste una sesión GRID exclusivamente DEMO."""
-
+    """Ejecuta GRID DEMO con sesión SQLite transaccional."""
     try:
         _validar_saldos(solicitud)
         precio = obtener_precio_cerrado()
-        portafolio = _obtener_portafolio_sesion(solicitud, precio)
-        simulacion = ejecutar_grid_automatico_demo(
-            portafolio=portafolio,
-            precio=precio,
-            simbolo="USDTCOP",
-            intervalo="1h",
-            limite=100,
+        rango = obtener_rango_grid_binance(
+            simbolo="USDTCOP", intervalo="1h", limite=100
         )
-        _guardar_portafolio_sesion(solicitud, portafolio)
+        inicial = _crear_portafolio_inicial(solicitud, precio)
+
+        def ejecutar(portafolio):
+            return _ejecutar_grid_con_rango(portafolio, precio, rango)
+
+        simulacion = ejecutar_sesion_demo(
+            solicitud.sesion_id, inicial, ejecutar
+        )
         return {
             "proyecto": "COP GRID AI",
             "modo": "DEMO",
@@ -186,5 +208,5 @@ def simular_grid(solicitud: SimulacionRequest):
             "precio_referencia": precio,
             "simulacion": simulacion,
         }
-    except (ValueError, RuntimeError) as error:
+    except (ValueError, RuntimeError, OSError) as error:
         _respuesta_error(error)
