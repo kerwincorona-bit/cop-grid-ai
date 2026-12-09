@@ -365,7 +365,7 @@ def test_mercado_grafica_acepta_intervalo_seleccionado(monkeypatch):
     respuesta = client.get("/mercado/grafica?intervalo=5m")
     assert respuesta.status_code == 200
     assert respuesta.json()["intervalo"] == "5m"
-    assert respuesta.json()["velas"][0]["close"] == "4000"
+    assert respuesta.json()["velas"][0]["close"] == 4000
     assert respuesta.json()["operaciones_reales"] is False
 
 
@@ -384,5 +384,5 @@ def test_mercado_libro_publico_solo_lectura(monkeypatch):
     respuesta = client.get("/mercado/libro")
     assert respuesta.status_code == 200
     assert respuesta.json()["simbolo"] == "USDTCOP"
-    assert respuesta.json()["bids"][0]["precio"] == "4000"
+    assert respuesta.json()["bids"][0]["precio"] == 4000
     assert respuesta.json()["operaciones_reales"] is False
