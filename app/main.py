@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 import logging
 from decimal import Decimal
 from uuid import uuid4
-import sqlite3
+import psycopg
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -16,7 +16,7 @@ from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
 from app.grid_strategy import ejecutar_grid_demo
 from app.grid_range import obtener_rango_grid_binance
-from app.demo_storage import ejecutar_sesion_demo
+from app.demo_storage import ejecutar_sesion_demo, comprobar_persistencia
 from app.demo_ui import DEMO_HTML
 
 
@@ -125,11 +125,19 @@ def inicio():
 
 @app.get("/salud")
 def salud():
+    try:
+        almacenamiento = comprobar_persistencia()
+    except Exception as error:
+        logger.exception("La persistencia DEMO no está disponible")
+        raise HTTPException(
+            status_code=503,
+            detail="La base de datos DEMO no está disponible.",
+        ) from error
     return {
         "estado": "correcto",
         "modo": "DEMO",
         "operaciones_reales": False,
-        "persistencia": "SQLite",
+        **almacenamiento,
     }
 
 
@@ -164,7 +172,7 @@ def simular(solicitud: SimulacionRequest):
         precio = obtener_precio_cerrado()
         decision = generar_decision(resultado["analisis"])
 
-        # Consultas externas antes de abrir la transacción SQLite.
+        # Consultas externas antes de abrir la transacción de persistencia.
         rango = None
         accion = decision.get("accion")
         if accion in ("GRID_DEMO", "EVALUAR_GRID_DEMO"):
@@ -216,13 +224,13 @@ def simular(solicitud: SimulacionRequest):
             "decision": decision,
             "simulacion": simulacion,
         }
-    except (ValueError, RuntimeError, OSError, sqlite3.Error) as error:
+    except (ValueError, RuntimeError, OSError, psycopg.Error) as error:
         _respuesta_error(error)
 
 
 @app.post("/simular/grid")
 def simular_grid(solicitud: SimulacionRequest):
-    """Ejecuta GRID DEMO con sesión SQLite transaccional."""
+    """Ejecuta GRID DEMO con sesión transaccional persistente."""
     try:
         _validar_saldos(solicitud)
         precio = obtener_precio_cerrado()
