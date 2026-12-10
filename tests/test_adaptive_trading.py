@@ -265,7 +265,7 @@ def test_no_ejecuta_rebalanceo_inferior_a_1000_cop():
 def test_panel_automatico_inicia_pausado():
     from app.demo_ui import DEMO_HTML
     assert "let autoEnabled=false" in DEMO_HTML
-    inicio = DEMO_HTML.split("market().then(async()=>", 1)[1]
+    inicio = DEMO_HTML.split("backgroundStatus().then(async()=>", 1)[1]
     assert "startAutomatic();" not in inicio
     assert "Pausado por seguridad" in inicio
 
