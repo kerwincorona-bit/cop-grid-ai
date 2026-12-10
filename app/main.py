@@ -273,10 +273,42 @@ def resumen_sesion_demo(sesion_id: str):
     try:
         _validar_identificador_sesion(sesion_id)
         portafolio = cargar_portafolio(sesion_id)
+        historial_total = len(portafolio["historial"])
+        portafolio_resumen = {**portafolio, "historial": portafolio["historial"][-100:]}
         return {
             "sesion_id": sesion_id,
-            "portafolio": portafolio,
+            "portafolio": portafolio_resumen,
+            "historial_total": historial_total,
             "persistencia": tipo_persistencia(),
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
+    except ValueError as error:
+        if str(error) == "Portafolio no encontrado":
+            raise HTTPException(status_code=404, detail="Sesión DEMO no encontrada") from error
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except (OSError, psycopg.Error) as error:
+        _respuesta_error(error)
+
+
+@app.get("/sesion/{sesion_id}/historial")
+def historial_sesion_demo(
+    sesion_id: str,
+    limite: int = Query(default=100, ge=1, le=500),
+    desplazamiento: int = Query(default=0, ge=0, le=1000000),
+):
+    """Historial paginado, del más reciente al más antiguo."""
+    try:
+        _validar_identificador_sesion(sesion_id)
+        portafolio = cargar_portafolio(sesion_id)
+        historial = portafolio["historial"]
+        registros = list(reversed(historial))[desplazamiento:desplazamiento + limite]
+        return {
+            "sesion_id": sesion_id,
+            "total": len(historial),
+            "limite": limite,
+            "desplazamiento": desplazamiento,
+            "registros": registros,
             "modo": "DEMO",
             "operaciones_reales": False,
         }
