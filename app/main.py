@@ -13,11 +13,11 @@ from pydantic import BaseModel, Field
 
 from app.config import INITIAL_COP, INITIAL_USDT_VALUE_COP
 from app.market_analysis import analizar_mercado
-from app.market_data import obtener_velas, obtener_precio_actual, obtener_libro_ordenes, obtener_velas_un_segundo
+from app.market_data import obtener_velas, obtener_precio_actual, obtener_libro_ordenes, obtener_velas_un_segundo, obtener_filtros_simbolo
 from app.decision_engine import generar_decision
 from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
-from app.grid_strategy import ejecutar_grid_demo
+from app.grid_strategy import ejecutar_grid_demo, SLIPPAGE_DEMO
 from app.grid_range import obtener_rango_grid_binance
 from app.demo_storage import ejecutar_sesion_demo, comprobar_persistencia, cargar_portafolio, tipo_persistencia
 from app.demo_ui import DEMO_HTML
@@ -91,6 +91,7 @@ def _anotar_historial_nuevo(portafolio, inicio, regimen, estrategia):
         operacion.setdefault("fecha_utc", ahora)
         operacion.setdefault("regimen", regimen)
         operacion.setdefault("estrategia", estrategia)
+        operacion.setdefault("deslizamiento_estimado", str(SLIPPAGE_DEMO))
 
 
 def _crear_portafolio_inicial(solicitud, precio):
@@ -139,7 +140,7 @@ def obtener_precio_cerrado():
     return precio
 
 
-def _ejecutar_grid_con_rango(portafolio, precio, rango):
+def _ejecutar_grid_con_rango(portafolio, precio, rango, reglas_simbolo=None):
     return ejecutar_grid_demo(
         portafolio=portafolio,
         precio=precio,
@@ -149,6 +150,8 @@ def _ejecutar_grid_con_rango(portafolio, precio, rango):
         nivel_venta=rango["nivel_venta"],
         niveles_compra=rango.get("niveles_compra"),
         niveles_venta=rango.get("niveles_venta"),
+        reglas_simbolo=reglas_simbolo,
+        slippage=SLIPPAGE_DEMO,
     )
 
 
@@ -418,12 +421,14 @@ def simular(solicitud: SimulacionRequest):
 
         # Consultas externas antes de abrir la transacción de persistencia.
         rango = None
+        reglas_simbolo = None
         accion = decision.get("accion")
         if accion in ("GRID_DEMO", "EVALUAR_GRID_DEMO"):
             try:
                 rango = obtener_rango_grid_binance(
                     simbolo="USDTCOP", intervalo="1h", limite=100
                 )
+                reglas_simbolo = obtener_filtros_simbolo("USDTCOP")
             except (RuntimeError, OSError, ValueError):
                 if accion != "EVALUAR_GRID_DEMO":
                     raise
@@ -455,11 +460,12 @@ def simular(solicitud: SimulacionRequest):
                     portafolio=portafolio,
                     decision=decision,
                     precio=precio,
+                    slippage=SLIPPAGE_DEMO,
                 )
                 if equilibrio.get("operacion") != "NINGUNA":
                     simulacion = equilibrio
                 else:
-                    simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango)
+                    simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango, reglas_simbolo)
             elif rango is not None:
                 simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango)
             else:
@@ -501,11 +507,12 @@ def simular_grid(solicitud: SimulacionRequest):
         rango = obtener_rango_grid_binance(
             simbolo="USDTCOP", intervalo="1h", limite=100
         )
+        reglas_simbolo = obtener_filtros_simbolo("USDTCOP")
         inicial = _crear_portafolio_inicial(solicitud, precio)
 
         def ejecutar(portafolio):
             inicio_historial = len(portafolio["historial"])
-            simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango)
+            simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango, reglas_simbolo)
             _anotar_historial_nuevo(portafolio, inicio_historial, "MANUAL", "GRID")
             return simulacion
 
