@@ -314,6 +314,8 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60, tamano_vela=1):
         raise ValueError("El periodo debe estar entre 1 y 120 segundos")
     if isinstance(tamano_vela, bool) or not isinstance(tamano_vela, int) or tamano_vela not in (1, 5):
         raise ValueError("El tamaño de vela debe ser 1 o 5 segundos")
+    if segundos < tamano_vela or segundos % tamano_vela != 0:
+        raise ValueError("El periodo debe ser múltiplo del tamaño de vela")
     ahora_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     ancho_ms = tamano_vela * 1000
     # Cerrar la ventana en el último límite completo para no publicar
