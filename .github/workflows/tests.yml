@@ -43,5 +43,8 @@ jobs:
       - name: Ejecutar pruebas
         run: python -m pytest -v
 
+      - name: Probar trabajador gratuito de Cloudflare
+        run: npm test --prefix cloudflare-worker
+
       - name: Construir imagen Docker
         run: docker build --tag cop-grid-ai-demo .
