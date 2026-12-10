@@ -58,6 +58,30 @@ const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4x
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
 let marketChart=null,candleSeries=null,marketPriceLine=null,pendingPriceLines=[],marketHasInitialData=false,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="5s";
 let autoEnabled=false,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false,marketBusy=false,bookBusy=false;
+let backgroundConfigured=false;
+async function backgroundStatus(){
+ try{
+  const d=await get("/background/status");
+  backgroundConfigured=!!d.configurado;
+  if(!backgroundConfigured)return;
+  $("auto-toggle").disabled=true;
+  $("auto-toggle").textContent="Automático en servidor";
+  $("simulate").disabled=true;
+  $("grid").disabled=true;
+  $("session").disabled=true;
+  $("session-state").textContent="Sesión automática gestionada por el servidor · "+(d.persistencia||"persistencia pendiente")+".";
+  if(d.existe){
+   const price=Number(($("price").textContent||"").replace(/[^0-9,.-]/g,"").replace(/\./g,"").replace(",", "."))||0;
+   drawPortfolio(d.portafolio,price);
+   const tick=d.ultimo_ciclo_utc?Date.parse(d.ultimo_ciclo_utc):0;
+   const reciente=tick>0&&(Date.now()-tick)<15000;
+   if(!autoEnabled)$("auto-state").textContent=reciente?"Trabajador del servidor activo · último ciclo confirmado hace menos de 15 segundos.":"Sesión del servidor disponible; no se ha confirmado un ciclo reciente del trabajador.";
+   $("auto-last").textContent="Historial del servidor: "+(d.historial_total||0)+" operaciones · Persistencia: "+(d.persistencia||"pendiente")+".";
+  }else if(!autoEnabled){
+   $("auto-state").textContent="Trabajador del servidor configurado; esperando su primer ciclo DEMO.";
+  }
+ }catch(e){backgroundConfigured=false;}
+}
 let pendingOrders=[],pendingFetchedAt=0;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
 const show=()=>{};
@@ -94,7 +118,7 @@ async function market(){
   // El cálculo de niveles GRID consulta velas horarias: actualizarlo cada
   // actualizar cada 5 segundos sería innecesario y aumentaría la carga sobre Binance.
   if(Date.now()-pendingFetchedAt>=5000){
-   const pending=await get("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim()));
+   const pending=await get(backgroundConfigured?"/background/pending":("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim())));
    pendingOrders=pending.ordenes_pendientes||[];
    pendingFetchedAt=Date.now();
   }
@@ -151,7 +175,7 @@ async function run(path,body){
  $("status").textContent="Consulta completada · "+new Date().toLocaleTimeString("es-CO");
  return d;
  }catch(e){$("status").textContent="No se completó: "+e.message;show({error:e.message});return null;}
- finally{runBusy=false;["analyze","simulate","grid","refresh","auto-toggle"].forEach(x=>$(x).disabled=false);}
+ finally{runBusy=false;$("analyze").disabled=false;$("refresh").disabled=false;$("simulate").disabled=backgroundConfigured;$("grid").disabled=backgroundConfigured;$("auto-toggle").disabled=backgroundConfigured;$("session").disabled=backgroundConfigured;}
 }
 function payload(){const cop=$("cop").value,usdt=$("usdt").value,id=$("session").value.trim();if(!cop||!usdt||!id||Number(cop)<0||Number(usdt)<0||(!Number(cop)&&!Number(usdt))){$("status").textContent="Revisa los saldos y la sesión.";return null;}localStorage.setItem(KEY,id);return {cop,usdt_valor_cop:usdt,sesion_id:id};}
 $("session").addEventListener("change",()=>{localStorage.setItem(KEY,$("session").value.trim());sessionState();});
@@ -181,7 +205,8 @@ function stopAutomatic(){
 $("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
 
-market().then(async()=>{await sessionState();$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO.";});
+backgroundStatus();setInterval(backgroundStatus,5000);
+market().then(async()=>{await sessionState();if(!backgroundConfigured){$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO.";}});
 book();
 marketTimer=setInterval(market,5000);
 setInterval(book,10000);
