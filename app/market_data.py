@@ -312,7 +312,7 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60, tamano_vela=1):
     simbolo = _validar_simbolo(simbolo)
     if isinstance(segundos, bool) or not isinstance(segundos, int) or not 1 <= segundos <= 120:
         raise ValueError("El periodo debe estar entre 1 y 120 segundos")
-    if isinstance(tamano_vela, bool) or tamano_vela not in (1, 5):
+    if isinstance(tamano_vela, bool) or not isinstance(tamano_vela, int) or tamano_vela not in (1, 5):
         raise ValueError("El tamaño de vela debe ser 1 o 5 segundos")
     fin_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     inicio_ms = fin_ms - segundos * 1000
