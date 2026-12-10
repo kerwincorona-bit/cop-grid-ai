@@ -27,6 +27,7 @@ from app.demo_ui import DEMO_HTML
 
 logger = logging.getLogger(__name__)
 _rate_buckets = defaultdict(deque)
+BACKGROUND_LAST_TICK_UTC = None
 
 
 app = FastAPI(
@@ -574,7 +575,10 @@ def background_tick(request: Request):
             usdt_valor_cop=usdt_valor_cop,
             sesion_id=sesion_id,
         )
-        return simular(solicitud)
+        resultado = simular(solicitud)
+        global BACKGROUND_LAST_TICK_UTC
+        BACKGROUND_LAST_TICK_UTC = datetime.now(timezone.utc).isoformat()
+        return resultado
     except (ValueError, ArithmeticError) as error:
         raise HTTPException(status_code=503, detail="Configuración de capital DEMO inválida.") from error
 
@@ -611,6 +615,7 @@ def background_status():
         "portafolio": {**portafolio, "historial": portafolio["historial"][-100:]},
         "historial_total": historial_total,
         "persistencia": tipo_persistencia(),
+        "ultimo_ciclo_utc": BACKGROUND_LAST_TICK_UTC,
         "modo": "DEMO",
         "operaciones_reales": False,
     }
