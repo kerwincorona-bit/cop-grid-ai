@@ -478,3 +478,21 @@ def test_venta_grid_respeta_tope_60_por_ciento_cuando_limita_el_margen():
     assert resultado["porcentaje_cop"] <= Decimal("0.60")
     assert resultado["porcentaje_cop"] >= Decimal("0.40")
     assert len(portafolio["historial"]) == 1
+
+
+def test_no_rearma_compra_con_oscilacion_minima():
+    portafolio = crear_portafolio(500000, 125)
+    primera = ejecutar_grid_demo(portafolio, 3900, 3800, 4200, 3900, 4100)
+    segunda = ejecutar_grid_demo(portafolio, 3901, 3800, 4200, 3900, 4100)
+    assert primera["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert segunda["operacion"] == "NINGUNA"
+    assert len(portafolio["historial"]) == 1
+
+
+def test_rearma_compra_despues_de_distancia_suficiente():
+    portafolio = crear_portafolio(500000, 125)
+    ejecutar_grid_demo(portafolio, 3900, 3800, 4200, 3900, 4100)
+    ejecutar_grid_demo(portafolio, 3950, 3800, 4200, 3900, 4100)
+    resultado = ejecutar_grid_demo(portafolio, 3900, 3800, 4200, 3900, 4100)
+    assert resultado["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert len(portafolio["historial"]) == 2
