@@ -159,7 +159,7 @@ async function updateRegime(){
 market().then(async()=>{await sessionState();startAutomatic();});
 updateRegime();
 book();
-setInterval(updateRegime,30000);
+setInterval(updateRegime,5000);
 setInterval(market,30000);
 setInterval(book,10000);
 })();
