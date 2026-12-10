@@ -199,6 +199,24 @@ def mercado_velas_un_segundo(segundos: int = Query(default=60, ge=1, le=120)):
         _respuesta_error(error)
 
 
+@app.get("/mercado/velas/5s")
+def mercado_velas_cinco_segundos(segundos: int = Query(default=60, ge=1, le=120)):
+    """Velas reales de 5 segundos construidas con operaciones públicas."""
+    try:
+        return {
+            "simbolo": "USDTCOP",
+            "intervalo": "5s",
+            "velas": obtener_velas_un_segundo(
+                simbolo="USDTCOP", segundos=segundos, tamano_vela=5
+            ),
+            "precio_actual": obtener_precio_actual(simbolo="USDTCOP"),
+            "modo": "DATOS_PUBLICOS",
+            "operaciones_reales": False,
+        }
+    except (ValueError, RuntimeError) as error:
+        _respuesta_error(error)
+
+
 @app.get("/mercado/libro")
 def mercado_libro():
     """Profundidad pública real de Binance en modo de solo lectura."""
