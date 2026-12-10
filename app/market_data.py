@@ -304,14 +304,16 @@ def obtener_libro_ordenes(simbolo="USDTCOP", limite=10):
     return resultado
 
 
-def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60):
-    """Construye velas OHLCV de 1 segundo con operaciones agregadas públicas.
-    Solo devuelve segundos con operaciones reales; no inventa velas en huecos.
+def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60, tamano_vela=1):
+    """Construye velas OHLCV de 1 o 5 segundos con operaciones públicas.
+    Solo devuelve intervalos con operaciones reales; no inventa velas en huecos.
     """
     from datetime import datetime, timezone
     simbolo = _validar_simbolo(simbolo)
     if isinstance(segundos, bool) or not isinstance(segundos, int) or not 1 <= segundos <= 120:
         raise ValueError("El periodo debe estar entre 1 y 120 segundos")
+    if isinstance(tamano_vela, bool) or tamano_vela not in (1, 5):
+        raise ValueError("El tamaño de vela debe ser 1 o 5 segundos")
     fin_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     inicio_ms = fin_ms - segundos * 1000
     datos = _consultar("/api/v3/aggTrades", {
@@ -323,7 +325,7 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60):
     # el límite, no podemos asegurar que la ventana esté completa.
     if len(datos) >= 1000:
         raise RuntimeError(
-            "Hay demasiadas operaciones para cubrir toda la ventana de 1 segundo; "
+            "Hay demasiadas operaciones para cubrir toda la ventana consultada; "
             "reduce el periodo consultado"
         )
     velas = {};
@@ -336,11 +338,12 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60):
         _a_entero(trade.get("a"), "identificador de operación")
         if tiempo < inicio_ms or tiempo > fin_ms or precio <= 0 or cantidad <= 0:
             raise RuntimeError("Binance devolvió una operación fuera de rango")
-        apertura_ms = (tiempo // 1000) * 1000
+        ancho_ms = tamano_vela * 1000
+        apertura_ms = (tiempo // ancho_ms) * ancho_ms
         vela = velas.get(apertura_ms)
         if vela is None:
             velas[apertura_ms] = {
-                "open_time": apertura_ms, "close_time": apertura_ms + 999,
+                "open_time": apertura_ms, "close_time": apertura_ms + ancho_ms - 1,
                 "open": precio, "high": precio, "low": precio,
                 "close": precio, "volume": cantidad,
             }
