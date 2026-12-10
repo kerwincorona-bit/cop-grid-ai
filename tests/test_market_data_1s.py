@@ -59,7 +59,7 @@ def test_rechaza_ventana_si_binance_alcanza_el_limite_de_1000_operaciones():
 
 def test_agrega_operaciones_en_velas_de_cinco_segundos():
     import time
-    base_ms = (int(time.time() * 1000) // 1000) * 1000 - 10000
+    base_ms = (int(time.time() * 1000) // 5000) * 5000 - 10000
     trades = [
         {"a": 1, "p": "4000", "q": "2", "T": base_ms + 500},
         {"a": 2, "p": "4003", "q": "1", "T": base_ms + 4200},
