@@ -26,6 +26,47 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d;padding:10px;border-radius:8px;font-size:11px}
 .good{color:#86efac}.warn{color:#fcd34d}.bad{color:#fca5a5}
 @media(min-width:700px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.layout{display:grid;grid-template-columns:2fr 1fr;gap:10px}}
+
+/* Rediseño móvil compacto: panel claro de leer y con menos desplazamiento */
+body{padding:8px}
+.wrap{max-width:1180px}
+header{padding:12px 14px;border-radius:12px;margin-bottom:8px}
+h1{font-size:20px;letter-spacing:.2px}
+header p,.muted{font-size:12px;line-height:1.35}
+.pill{padding:4px 8px;font-size:10px}
+.notice{padding:8px 10px;margin:8px 0;font-size:12px;line-height:1.4}
+.card{padding:10px;border-radius:11px;margin:7px 0}
+h2{font-size:16px;margin:3px 0 8px}
+h3{font-size:13px;margin:4px 0}
+.grid{gap:7px}
+.kpi{font-size:19px;margin-top:3px}
+.label{font-size:11px}
+input{padding:9px;font-size:14px}
+label{font-size:12px;margin:7px 0 4px}
+button{padding:9px 11px;font-size:12px;border-radius:8px}
+.buttons{gap:6px;margin-top:8px}
+.chartbox{height:280px}
+#marketChart{height:280px!important}
+th,td{padding:7px;font-size:11px}
+@media(max-width:699px){
+ body{padding:6px}
+ header>div{align-items:flex-start!important}
+ header .pill{white-space:nowrap}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .card{padding:9px}
+ .layout{display:block}
+ #marketChart{height:245px!important}
+ .chartbox{height:245px}
+ #timeframes button{flex:1 1 18%;padding:8px 5px}
+ .buttons button{flex:1 1 auto}
+ #cop,#usdt{font-size:16px}
+ #session,#worker-token{font-size:12px}
+ .scroll{max-width:100%}
+}
+@media(min-width:700px){
+ .chartbox{height:320px}
+ #marketChart{height:320px!important}
+}
 </style></head>
 <body><div class="wrap">
 <header><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><h1>COP GRID AI</h1><p>Mercado · estrategia adaptativa · simulador</p></div><span class="pill">● SOLO DEMO · SIN ÓRDENES REALES</span></div></header>
