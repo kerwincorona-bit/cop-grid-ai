@@ -73,11 +73,15 @@ async function backgroundStatus(){
   $("grid").disabled=true;
   $("session").disabled=true;
   if(!d.autorizado){
-   $("session-state").textContent="Trabajador configurado. Introduce el token de acceso para consultar el saldo, historial y niveles pendientes.";
+   $("session-state").textContent="Trabajador configurado. Introduce el token de acceso para sincronizar la sesión y consultar el saldo e historial.";
    $("auto-state").textContent="El trabajador está protegido; falta autenticar el panel.";
    return;
   }
-  $("session-state").textContent="Sesión automática gestionada por el servidor · "+(d.persistencia||"persistencia pendiente")+".";
+  if(d.sesion_id && $("session").value.trim()!==d.sesion_id){
+   $("session").value=d.sesion_id;
+   localStorage.setItem(KEY,d.sesion_id);
+  }
+  $("session-state").textContent="Sesión del trabajador sincronizada · "+(d.persistencia||"persistencia pendiente")+".";
   if(d.existe){
    const price=Number(($("price").textContent||"").replace(/[^0-9,.-]/g,"").replace(/\./g,"").replace(",", "."))||0;
    drawPortfolio(d.portafolio,price);
@@ -252,9 +256,9 @@ function stopAutomatic(){
 $("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
 
-backgroundStatus();setInterval(backgroundStatus,5000);
+backgroundStatus().then(async()=>{await market();await sessionState();if(!backgroundConfigured){$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO."; }});
+setInterval(backgroundStatus,5000);
 refreshAnalysis();setInterval(refreshAnalysis,30000);
-market().then(async()=>{await sessionState();if(!backgroundConfigured){$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO.";}});
 book();
 marketTimer=setInterval(market,5000);
 setInterval(book,10000);
