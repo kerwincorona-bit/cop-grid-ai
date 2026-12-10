@@ -350,8 +350,7 @@ def analisis():
 def estado_sesion_demo(sesion_id: str):
     """Indica si una sesión DEMO ya existe en el almacenamiento persistente."""
     try:
-        if not sesion_id.strip() or len(sesion_id) > 80:
-            raise ValueError("Identificador inválido")
+        _validar_identificador_sesion(sesion_id)
         cargar_portafolio(sesion_id)
         return {
             "sesion_id": sesion_id,
