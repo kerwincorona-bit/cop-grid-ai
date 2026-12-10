@@ -6,7 +6,7 @@ Simula compras y ventas de USDT.
 No ejecuta ordenes reales.
 """
 
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_DOWN
 
 from app.paper_trading import (
     comprar_usdt,
@@ -21,6 +21,7 @@ COMISION_GRID = Decimal("0.001")
 MINIMO_COP = Decimal("0.40")
 MAXIMO_COP = Decimal("0.60")
 FRACCION_OPERACION = Decimal("0.10")
+SLIPPAGE_DEMO = Decimal("0.0005")
 
 
 def _decimal(valor, nombre):
@@ -69,6 +70,8 @@ def ejecutar_grid_demo(
     nivel_venta,
     niveles_compra=None,
     niveles_venta=None,
+    reglas_simbolo=None,
+    slippage=Decimal("0"),
 ):
     """Ejecuta como maximo una operacion GRID simulada."""
 
@@ -87,8 +90,19 @@ def ejecutar_grid_demo(
     compra = _decimal(nivel_compra, "Nivel de compra")
     venta = _decimal(nivel_venta, "Nivel de venta")
 
-    if precio <= 0:
-        raise ValueError("El precio debe ser positivo")
+    slippage = _decimal(slippage, "Deslizamiento")
+    if precio <= 0 or not Decimal("0") <= slippage < Decimal("0.05"):
+        raise ValueError("Precio o deslizamiento fuera de rango")
+    reglas = reglas_simbolo or {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")}
+    if not isinstance(reglas, dict):
+        raise ValueError("Filtros del símbolo inválidos")
+    min_qty = _decimal(reglas.get("min_qty", 0), "Cantidad mínima")
+    step_size = _decimal(reglas.get("step_size", "0.00000001"), "Paso de cantidad")
+    min_notional = _decimal(reglas.get("min_notional", 0), "Notional mínimo")
+    if min_qty < 0 or step_size <= 0 or min_notional < 0:
+        raise ValueError("Filtros del símbolo inválidos")
+    precio_compra = precio * (Decimal("1") + slippage)
+    precio_venta = precio * (Decimal("1") - slippage)
 
     if inferior <= 0 or superior <= inferior:
         raise ValueError("Rango GRID invalido")
@@ -186,12 +200,13 @@ def ejecutar_grid_demo(
         )
 
         if cantidad_cop > 0:
-            comprar_usdt(
-                portafolio,
-                precio,
-                cantidad_cop,
-                COMISION_GRID,
-            )
+            cantidad_bruta = (cantidad_cop / precio_compra / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
+            notional_compra = cantidad_bruta * precio_compra
+            if cantidad_bruta < min_qty or notional_compra < min_notional:
+                cantidad_bruta = Decimal("0")
+            cantidad_cop = notional_compra
+        if cantidad_cop > 0:
+            comprar_usdt(portafolio, precio_compra, cantidad_cop, COMISION_GRID)
 
             if usar_niveles:
                 estado_niveles[f"C:{nivel_compra_activo}"] = True
@@ -220,12 +235,11 @@ def ejecutar_grid_demo(
         )
 
         if cantidad_usdt > 0:
-            vender_usdt(
-                portafolio,
-                precio,
-                cantidad_usdt,
-                COMISION_GRID,
-            )
+            cantidad_usdt = (cantidad_usdt / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
+            if cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional:
+                cantidad_usdt = Decimal("0")
+        if cantidad_usdt > 0:
+            vender_usdt(portafolio, precio_venta, cantidad_usdt, COMISION_GRID)
 
             if usar_niveles:
                 estado_niveles[f"V:{nivel_venta_activo}"] = True
