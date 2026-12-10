@@ -23,6 +23,8 @@ def _usar_postgres(ruta_db):
 
 
 def _conectar(ruta_db=DB_PATH):
+    if ruta_db == DB_PATH and os.getenv("RENDER_SERVICE_ID") and not os.getenv("DATABASE_URL"):
+        raise RuntimeError("DATABASE_URL es obligatoria en Render; se bloquea el fallback SQLite")
     if _usar_postgres(ruta_db):
         url = os.environ["DATABASE_URL"].strip()
         if url.startswith("postgres://"):
