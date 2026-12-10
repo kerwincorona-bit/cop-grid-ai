@@ -88,6 +88,7 @@ def test_analisis(monkeypatch):
 def test_simular_demo(monkeypatch):
     preparar_sesion(monkeypatch)
     precio_y_mercado(monkeypatch)
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
     respuesta = client.post("/simular", json={
         "cop": "500000",
         "usdt_valor_cop": "500000",
@@ -443,6 +444,7 @@ def test_rechaza_id_sesion_predecible(monkeypatch):
 def test_historial_incluye_fecha_regimen_y_estrategia(monkeypatch):
     preparar_sesion(monkeypatch)
     precio_y_mercado(monkeypatch, "ACUMULAR_COP")
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
     respuesta = client.post("/simular", json={
         "cop": "750000", "usdt_valor_cop": "250000",
         "sesion_id": "demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef",
