@@ -616,6 +616,8 @@ def background_status(request: Request):
         if str(error) == "Portafolio no encontrado":
             return {
                 "configurado": True,
+                "autorizado": True,
+                "sesion_id": sesion_id,
                 "existe": False,
                 "modo": "DEMO",
                 "operaciones_reales": False,
@@ -627,6 +629,7 @@ def background_status(request: Request):
     return {
         "configurado": True,
         "autorizado": True,
+        "sesion_id": sesion_id,
         "existe": True,
         "portafolio": {**portafolio, "historial": portafolio["historial"][-100:]},
         "historial_total": historial_total,
