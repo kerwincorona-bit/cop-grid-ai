@@ -449,6 +449,9 @@ def simular(solicitud: SimulacionRequest):
                         "Rango válido: evaluar niveles GRID en modo DEMO"
                     )
 
+        elif accion in ("ACUMULAR_COP", "ACUMULAR_USDT"):
+            reglas_simbolo = obtener_filtros_simbolo("USDTCOP")
+
         inicial = _crear_portafolio_inicial(solicitud, precio)
 
         def ejecutar(portafolio):
@@ -461,6 +464,7 @@ def simular(solicitud: SimulacionRequest):
                     decision=decision,
                     precio=precio,
                     slippage=SLIPPAGE_DEMO,
+                    reglas_simbolo=reglas_simbolo,
                 )
                 if equilibrio.get("operacion") != "NINGUNA":
                     simulacion = equilibrio
@@ -474,6 +478,7 @@ def simular(solicitud: SimulacionRequest):
                     decision=decision,
                     precio=precio,
                     slippage=SLIPPAGE_DEMO,
+                    reglas_simbolo=reglas_simbolo,
                 )
             _anotar_historial_nuevo(
                 portafolio, inicio_historial,
