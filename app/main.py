@@ -376,6 +376,17 @@ def simular(solicitud: SimulacionRequest):
         inicial = _crear_portafolio_inicial(solicitud, precio)
 
         def ejecutar(portafolio):
+            if rango is not None and accion == "GRID_DEMO":
+                # En lateral primero corrige desviaciones grandes al 50/50.
+                # Si no requiere rebalanceo, conserva la operativa GRID.
+                equilibrio = ejecutar_decision_demo(
+                    portafolio=portafolio,
+                    decision=decision,
+                    precio=precio,
+                )
+                if equilibrio.get("operacion") != "NINGUNA":
+                    return equilibrio
+                return _ejecutar_grid_con_rango(portafolio, precio, rango)
             if rango is not None:
                 return _ejecutar_grid_con_rango(portafolio, precio, rango)
             return ejecutar_decision_demo(
