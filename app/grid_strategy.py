@@ -190,7 +190,8 @@ def ejecutar_grid_demo(
         and porcentaje_cop > MINIMO_COP
     ):
         margen = valoracion["cop"] - MINIMO_COP * total
-        divisor = Decimal("1") - MINIMO_COP * COMISION_GRID
+        factor_neto_compra = (precio / precio_compra) * (Decimal("1") - COMISION_GRID)
+        divisor = Decimal("1") - MINIMO_COP * (Decimal("1") - factor_neto_compra)
 
         gasto_maximo = margen / divisor
 
@@ -221,10 +222,8 @@ def ejecutar_grid_demo(
     ):
         margen = MAXIMO_COP * total - valoracion["cop"]
         # Limitar COP despues de descontar la comision del valor total.
-        divisor = (
-            Decimal("1")
-            - COMISION_GRID * (Decimal("1") - MAXIMO_COP)
-        )
+        factor_neto_venta = (precio_venta / precio) * (Decimal("1") - COMISION_GRID)
+        divisor = factor_neto_venta + MAXIMO_COP * (Decimal("1") - factor_neto_venta)
 
         valor_maximo_venta = margen / divisor
         cantidad_usdt_maxima = valor_maximo_venta / precio
