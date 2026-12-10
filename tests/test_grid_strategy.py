@@ -455,3 +455,26 @@ def test_ciclo_compra_venta_comisiones_saldos_historial_y_bloqueos():
         for registro in portafolio["historial"]
     )
     assert portafolio["operaciones_reales"] is False
+
+
+def test_venta_grid_respeta_tope_60_por_ciento_cuando_limita_el_margen():
+    # Cartera inicia en 59% COP; el tope, no el 10% de USDT,
+    # determina el tamaño maximo de la venta.
+    cop = Decimal("590000")
+    total = Decimal("1000000")
+    usdt = (total - cop) / Decimal("4100")
+    portafolio = crear_portafolio(cop, usdt)
+
+    resultado = ejecutar_grid_demo(
+        portafolio,
+        precio=4100,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+
+    assert resultado["operacion"] == "VENTA_USDT_GRID_DEMO"
+    assert resultado["porcentaje_cop"] <= Decimal("0.60")
+    assert resultado["porcentaje_cop"] >= Decimal("0.40")
+    assert len(portafolio["historial"]) == 1
