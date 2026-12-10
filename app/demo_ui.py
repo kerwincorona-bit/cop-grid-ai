@@ -57,7 +57,7 @@ const $=id=>document.getElementById(id), KEY="cop-grid-ai-demo-session-v1";
 const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
 let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="5s";
-let autoEnabled=true,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false,marketBusy=false,bookBusy=false;
+let autoEnabled=false,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false,marketBusy=false,bookBusy=false;
 let pendingOrders=[],pendingFetchedAt=0;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
 const show=()=>{};
@@ -178,7 +178,7 @@ function stopAutomatic(){
 $("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
 
-market().then(async()=>{await sessionState();startAutomatic();});
+market().then(async()=>{await sessionState();$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO.";});
 book();
 marketTimer=setInterval(market,5000);
 setInterval(book,10000);
