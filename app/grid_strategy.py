@@ -163,9 +163,10 @@ def ejecutar_grid_demo(
         and porcentaje_cop < MAXIMO_COP
     ):
         margen = MAXIMO_COP * total - valoracion["cop"]
+        # Limitar COP despues de descontar la comision del valor total.
         divisor = (
             Decimal("1")
-            - COMISION_GRID * (Decimal("1") + MAXIMO_COP)
+            - COMISION_GRID * (Decimal("1") - MAXIMO_COP)
         )
 
         valor_maximo_venta = margen / divisor
