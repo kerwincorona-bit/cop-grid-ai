@@ -24,7 +24,7 @@ def precio_y_mercado(monkeypatch, accion="ACUMULAR_COP"):
         "analizar_mercado",
         lambda **kwargs: {"analisis": {"regimen": "ALCISTA"}},
     )
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("4000"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda: Decimal("4000"))
     monkeypatch.setattr(
         main,
         "generar_decision",
@@ -102,7 +102,7 @@ def test_simular_demo(monkeypatch):
 def test_simular_lateral_ejecuta_grid(monkeypatch):
     preparar_sesion(monkeypatch)
     precio_y_mercado(monkeypatch, "GRID_DEMO")
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -125,7 +125,7 @@ def test_simular_lateral_ejecuta_grid(monkeypatch):
 
 def test_simular_grid_demo(monkeypatch):
     preparar_sesion(monkeypatch)
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -187,7 +187,7 @@ def test_error_de_binance_no_expone_detalles(monkeypatch):
 
 def test_simular_grid_falla_sin_guardar_si_no_hay_rango(monkeypatch):
     preparar_sesion(monkeypatch)
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -215,7 +215,7 @@ def test_simular_transicion_ejecuta_grid_solo_con_rango_valido(monkeypatch):
         "analizar_mercado",
         lambda **kwargs: {"analisis": {"regimen": "TRANSICION"}},
     )
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -243,7 +243,7 @@ def test_simular_transicion_espera_si_no_hay_rango_valido(monkeypatch):
         "analizar_mercado",
         lambda **kwargs: {"analisis": {"regimen": "TRANSICION"}},
     )
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
