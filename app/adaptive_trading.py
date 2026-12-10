@@ -24,6 +24,7 @@ COMISION_DEMO = Decimal("0.001")
 TOLERANCIA_REBALANCEO = Decimal("0.02")
 MINIMO_REBALANCEO_COP = Decimal("1000")
 INTERVALO_MINIMO_REBALANCEO = timedelta(seconds=60)
+SLIPPAGE_DEMO = Decimal("0.0005")
 
 
 def _decimal_config(valor, nombre):
@@ -38,7 +39,7 @@ def _decimal_config(valor, nombre):
     return numero
 
 
-def ejecutar_decision_demo(portafolio, decision, precio):
+def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0")):
     """Rebalancea hacia el objetivo del régimen, respetando límites COP."""
 
     if not isinstance(portafolio, dict):
@@ -66,8 +67,11 @@ def ejecutar_decision_demo(portafolio, decision, precio):
         precio = Decimal(str(precio))
     except (InvalidOperation, ValueError, TypeError):
         raise ValueError("Precio inválido") from None
-    if not precio.is_finite() or precio <= 0:
-        raise ValueError("El precio debe ser positivo y finito")
+    slippage = _decimal_config(slippage, "slippage")
+    if not precio.is_finite() or precio <= 0 or not Decimal("0") <= slippage < Decimal("0.05"):
+        raise ValueError("El precio o deslizamiento no es válido")
+    precio_compra = precio * (Decimal("1") + slippage)
+    precio_venta = precio * (Decimal("1") - slippage)
 
     valoracion = valorar_portafolio(portafolio, precio)
     total = valoracion["valor_total_cop"]
@@ -135,7 +139,7 @@ def ejecutar_decision_demo(portafolio, decision, precio):
                 if ultimo_dt and ahora - ultimo_dt < INTERVALO_MINIMO_REBALANCEO:
                     estado = "INTERVALO_MINIMO_NO_CUMPLIDO"
                 else:
-                    vender_usdt(portafolio, precio, cantidad_usdt, COMISION_DEMO)
+                    vender_usdt(portafolio, precio_venta, cantidad_usdt, COMISION_DEMO)
                     portafolio["ultimo_rebalanceo_utc"] = ahora.isoformat()
                     operacion = "VENTA_USDT_DEMO"
                     estado = "OPERACION_SIMULADA"
@@ -159,7 +163,7 @@ def ejecutar_decision_demo(portafolio, decision, precio):
                 if ultimo_dt and ahora - ultimo_dt < INTERVALO_MINIMO_REBALANCEO:
                     estado = "INTERVALO_MINIMO_NO_CUMPLIDO"
                 else:
-                    comprar_usdt(portafolio, precio, cantidad_cop, COMISION_DEMO)
+                    comprar_usdt(portafolio, precio_compra, cantidad_cop, COMISION_DEMO)
                     portafolio["ultimo_rebalanceo_utc"] = ahora.isoformat()
                     operacion = "COMPRA_USDT_DEMO"
                     estado = "OPERACION_SIMULADA"
