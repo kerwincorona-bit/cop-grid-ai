@@ -386,3 +386,24 @@ def test_mercado_libro_publico_solo_lectura(monkeypatch):
     assert respuesta.json()["simbolo"] == "USDTCOP"
     assert respuesta.json()["bids"][0]["precio"] == 4000
     assert respuesta.json()["operaciones_reales"] is False
+
+
+
+def test_mercado_velas_un_segundo_solo_lectura(monkeypatch):
+    monkeypatch.setattr(main, "obtener_velas_un_segundo", lambda **kwargs: [{
+        "open_time": 1700000000000,
+        "close_time": 1700000000999,
+        "open": Decimal("4000"),
+        "high": Decimal("4002"),
+        "low": Decimal("3999"),
+        "close": Decimal("4001"),
+        "volume": Decimal("3"),
+    }])
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("4001"))
+    respuesta = client.get("/mercado/velas/1s?segundos=10")
+    assert respuesta.status_code == 200
+    datos = respuesta.json()
+    assert datos["intervalo"] == "1s"
+    assert len(datos["velas"]) == 1
+    assert datos["velas"][0]["close"] == 4001
+    assert datos["operaciones_reales"] is False
