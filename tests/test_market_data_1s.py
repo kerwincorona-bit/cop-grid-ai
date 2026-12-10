@@ -1,0 +1,43 @@
+from decimal import Decimal
+from unittest.mock import patch
+
+from app.market_data import obtener_velas_un_segundo
+
+
+def test_construye_velas_de_un_segundo_con_operaciones_reales():
+    import time
+    ahora = int(time.time() * 1000)
+    trades = [
+        {"a": 1, "p": "4000", "q": "2", "T": ahora - 1500},
+        {"a": 2, "p": "4002", "q": "3", "T": ahora - 1200},
+        {"a": 3, "p": "3999", "q": "1.5", "T": ahora - 500},
+    ]
+    with patch("app.market_data._consultar", return_value=trades) as consulta:
+        velas = obtener_velas_un_segundo(segundos=5)
+    assert len(velas) == 2
+    assert velas[0]["open"] == Decimal("4000")
+    assert velas[0]["high"] == Decimal("4002")
+    assert velas[0]["low"] == Decimal("4000")
+    assert velas[0]["close"] == Decimal("4002")
+    assert velas[0]["volume"] == Decimal("5")
+    assert velas[1]["close"] == Decimal("3999")
+    assert velas[1]["volume"] == Decimal("1.5")
+    assert consulta.call_args.args[0] == "/api/v3/aggTrades"
+
+
+def test_no_inventa_velas_en_segundos_sin_operaciones():
+    with patch("app.market_data._consultar", return_value=[]):
+        assert obtener_velas_un_segundo(segundos=10) == []
+
+
+def test_rechaza_periodo_un_segundo_fuera_de_limite():
+    import pytest
+    with pytest.raises(ValueError):
+        obtener_velas_un_segundo(segundos=121)
+
+
+def test_rechaza_operaciones_agregadas_invalidas():
+    import pytest
+    with patch("app.market_data._consultar", return_value=[{"a": 1, "p": "0", "q": "2", "T": 1}]):
+        with pytest.raises(RuntimeError):
+            obtener_velas_un_segundo(segundos=60)
