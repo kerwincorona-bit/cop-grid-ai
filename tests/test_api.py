@@ -407,3 +407,26 @@ def test_mercado_velas_un_segundo_solo_lectura(monkeypatch):
     assert len(datos["velas"]) == 1
     assert datos["velas"][0]["close"] == 4001
     assert datos["operaciones_reales"] is False
+
+
+def test_mercado_velas_cinco_segundos_solo_lectura(monkeypatch):
+    def velas(**kwargs):
+        assert kwargs["tamano_vela"] == 5
+        return [{
+            "open_time": 1700000000000,
+            "close_time": 1700000004999,
+            "open": Decimal("4000"),
+            "high": Decimal("4002"),
+            "low": Decimal("3999"),
+            "close": Decimal("4001"),
+            "volume": Decimal("3"),
+        }]
+    monkeypatch.setattr(main, "obtener_velas_un_segundo", velas)
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("4001"))
+    respuesta = client.get("/mercado/velas/5s?segundos=60")
+    assert respuesta.status_code == 200
+    datos = respuesta.json()
+    assert datos["intervalo"] == "5s"
+    assert len(datos["velas"]) == 1
+    assert datos["velas"][0]["close_time"] == 1700000004999
+    assert datos["operaciones_reales"] is False
