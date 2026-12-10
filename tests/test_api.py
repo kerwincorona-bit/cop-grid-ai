@@ -435,3 +435,18 @@ def test_mercado_velas_cinco_segundos_solo_lectura(monkeypatch):
 def test_rechaza_id_sesion_predecible(monkeypatch):
     respuesta = client.get("/sesion/demo-1/estado")
     assert respuesta.status_code == 422
+
+
+def test_historial_incluye_fecha_regimen_y_estrategia(monkeypatch):
+    preparar_sesion(monkeypatch)
+    precio_y_mercado(monkeypatch, "ACUMULAR_COP")
+    respuesta = client.post("/simular", json={
+        "cop": "750000", "usdt_valor_cop": "250000",
+        "sesion_id": "demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef",
+    })
+    assert respuesta.status_code == 200
+    historial = respuesta.json()["simulacion"]["portafolio"]["historial"]
+    assert historial
+    assert historial[-1]["fecha_utc"]
+    assert historial[-1]["regimen"] == "ALCISTA"
+    assert historial[-1]["estrategia"] == "ACUMULAR_COP"
