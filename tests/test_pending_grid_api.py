@@ -10,7 +10,7 @@ client = TestClient(main.app)
 
 def preparar_pendientes(monkeypatch, portafolio):
     monkeypatch.setattr(
-        main, "obtener_precio_cerrado", lambda: Decimal("4000")
+        main, "obtener_precio_actual", lambda: Decimal("4000")
     )
     monkeypatch.setattr(
         main,
