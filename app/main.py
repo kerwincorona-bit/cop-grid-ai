@@ -388,7 +388,7 @@ def simular_grid(solicitud: SimulacionRequest):
     """Ejecuta GRID DEMO con sesión transaccional persistente."""
     try:
         _validar_saldos(solicitud)
-        precio = obtener_precio_cerrado()
+        precio = obtener_precio_actual(simbolo="USDTCOP")
         rango = obtener_rango_grid_binance(
             simbolo="USDTCOP", intervalo="1h", limite=100
         )
