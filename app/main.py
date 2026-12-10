@@ -582,7 +582,15 @@ def background_tick(request: Request):
 @app.get("/background/status")
 def background_status():
     """Estado de solo lectura de la sesión gestionada por el trabajador."""
-    sesion_id, _ = _configuracion_worker_demo()
+    try:
+        sesion_id, _ = _configuracion_worker_demo()
+    except HTTPException:
+        return {
+            "configurado": False,
+            "existe": False,
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
     try:
         portafolio = cargar_portafolio(sesion_id)
     except ValueError as error:
