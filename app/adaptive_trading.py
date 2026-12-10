@@ -120,7 +120,8 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0")):
 
         if diferencia > 0:
             # Vender USDT aumenta COP; la comisión reduce el valor total.
-            divisor = Decimal("1") - COMISION_DEMO + objetivo_cop * COMISION_DEMO
+            factor_neto_venta = (precio_venta / precio) * (Decimal("1") - COMISION_DEMO)
+            divisor = factor_neto_venta + objetivo_cop * (Decimal("1") - factor_neto_venta)
             if divisor <= 0:
                 raise ValueError("Factor de comisión inválido")
             valor_usdt_a_vender = diferencia / divisor
@@ -145,7 +146,8 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0")):
                     estado = "OPERACION_SIMULADA"
         elif diferencia < 0:
             # Comprar USDT reduce COP; la comisión reduce el valor total.
-            divisor = Decimal("1") - objetivo_cop * COMISION_DEMO
+            factor_neto_compra = (precio / precio_compra) * (Decimal("1") - COMISION_DEMO)
+            divisor = Decimal("1") - objetivo_cop * (Decimal("1") - factor_neto_compra)
             if divisor <= 0:
                 raise ValueError("Factor de comisión inválido")
             cantidad_cop = (-diferencia) / divisor
