@@ -166,3 +166,34 @@ def test_rechaza_precio_extremo():
     portafolio = crear_portafolio(500000, 125)
     with pytest.raises(ValueError):
         valorar_portafolio(portafolio, "1e999999")
+
+
+def test_venta_calcula_ganancia_neta_y_comision():
+    portafolio = crear_portafolio(0, 100)
+    portafolio["usdt_costo_cop"] = Decimal("400000")
+    portafolio["usdt_costo_conocido"] = Decimal("100")
+
+    vender_usdt(
+        portafolio,
+        precio=4500,
+        cantidad_usdt=10,
+        comision=Decimal("0.001"),
+    )
+
+    venta = portafolio["historial"][-1]
+    assert venta["comision_cop"] == Decimal("45.000")
+    assert venta["costo_base_cop"] == Decimal("40000")
+    assert venta["ganancia_neta_cop"] == Decimal("4955.000")
+    assert venta["rentabilidad_pct"] == Decimal("12.387500")
+
+
+def test_venta_de_saldo_antiguo_sin_costo_no_inventa_ganancia():
+    portafolio = crear_portafolio(0, 100)
+    portafolio.pop("usdt_costo_cop")
+    portafolio.pop("usdt_costo_conocido")
+
+    vender_usdt(portafolio, precio=4500, cantidad_usdt=10)
+
+    venta = portafolio["historial"][-1]
+    assert venta["ganancia_neta_cop"] is None
+    assert venta["rentabilidad_pct"] is None
