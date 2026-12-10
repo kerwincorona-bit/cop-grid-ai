@@ -6,11 +6,14 @@ from app.market_data import obtener_velas_un_segundo
 
 def test_construye_velas_de_un_segundo_con_operaciones_reales():
     import time
-    ahora = int(time.time() * 1000)
+
+    # Fija las dos primeras operaciones dentro del mismo segundo UTC.
+    # Así la prueba no falla aleatoriamente al cruzar un límite de segundo.
+    base_ms = (int(time.time() * 1000) // 1000) * 1000 - 3000
     trades = [
-        {"a": 1, "p": "4000", "q": "2", "T": ahora - 1500},
-        {"a": 2, "p": "4002", "q": "3", "T": ahora - 1200},
-        {"a": 3, "p": "3999", "q": "1.5", "T": ahora - 500},
+        {"a": 1, "p": "4000", "q": "2", "T": base_ms + 100},
+        {"a": 2, "p": "4002", "q": "3", "T": base_ms + 400},
+        {"a": 3, "p": "3999", "q": "1.5", "T": base_ms + 1200},
     ]
     with patch("app.market_data._consultar", return_value=trades) as consulta:
         velas = obtener_velas_un_segundo(segundos=5)
@@ -41,7 +44,6 @@ def test_rechaza_operaciones_agregadas_invalidas():
     with patch("app.market_data._consultar", return_value=[{"a": 1, "p": "0", "q": "2", "T": 1}]):
         with pytest.raises(RuntimeError):
             obtener_velas_un_segundo(segundos=60)
-
 
 
 def test_rechaza_ventana_si_binance_alcanza_el_limite_de_1000_operaciones():
