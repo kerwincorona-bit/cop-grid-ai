@@ -64,6 +64,12 @@ def run_forever(config=None, http=requests, sleep=time.sleep, max_cycles=None):
                 resultado.get("decision", {}).get("accion"),
                 resultado.get("simulacion", {}).get("operacion"),
             )
+        except requests.HTTPError as error:
+            status = error.response.status_code if error.response is not None else None
+            if status in (400, 401, 403, 404, 422):
+                LOGGER.exception("Error no recuperable del trabajador DEMO")
+                raise
+            LOGGER.exception("Error HTTP temporal al ejecutar el ciclo DEMO")
         except requests.RequestException:
             LOGGER.exception("Fallo de conexión al ejecutar el ciclo DEMO")
         except (ValueError, RuntimeError):
