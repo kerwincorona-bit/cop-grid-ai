@@ -57,7 +57,7 @@ def test_estado_sesion_demo_recuperada(monkeypatch):
     portafolio = crear_portafolio(cop=Decimal("500000"), usdt=Decimal("125"))
     monkeypatch.setattr(main, "cargar_portafolio", lambda session_id: portafolio)
     monkeypatch.setattr(main, "tipo_persistencia", lambda: "PostgreSQL")
-    respuesta = client.get("/sesion/demo-existente/estado")
+    respuesta = client.get("/sesion/demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef/estado")
     assert respuesta.status_code == 200
     assert respuesta.json()["existe"] is True
     assert respuesta.json()["estado"] == "RECUPERADA"
@@ -70,7 +70,7 @@ def test_estado_sesion_demo_nueva(monkeypatch):
         raise ValueError("Portafolio no encontrado")
     monkeypatch.setattr(main, "cargar_portafolio", no_existe)
     monkeypatch.setattr(main, "tipo_persistencia", lambda: "SQLite")
-    respuesta = client.get("/sesion/demo-nueva/estado")
+    respuesta = client.get("/sesion/demo-7a2c5f44-5a4e-4d91-8e20-1e5d7c3b9a21/estado")
     assert respuesta.status_code == 200
     assert respuesta.json()["existe"] is False
     assert respuesta.json()["estado"] == "NUEVA"
@@ -306,7 +306,7 @@ def test_resumen_sesion_demo(monkeypatch):
     monkeypatch.setattr(
         main, "tipo_persistencia", lambda: "PostgreSQL"
     )
-    respuesta = client.get("/sesion/demo-existente/resumen")
+    respuesta = client.get("/sesion/demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef/resumen")
     assert respuesta.status_code == 200
     datos = respuesta.json()
     assert datos["portafolio"]["cop"] == 500000
@@ -430,3 +430,8 @@ def test_mercado_velas_cinco_segundos_solo_lectura(monkeypatch):
     assert len(datos["velas"]) == 1
     assert datos["velas"][0]["close_time"] == 1700000004999
     assert datos["operaciones_reales"] is False
+
+
+def test_rechaza_id_sesion_predecible(monkeypatch):
+    respuesta = client.get("/sesion/demo-1/estado")
+    assert respuesta.status_code == 422
