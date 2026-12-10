@@ -268,3 +268,12 @@ def test_panel_automatico_inicia_pausado():
     inicio = DEMO_HTML.split("market().then(async()=>", 1)[1]
     assert "startAutomatic();" not in inicio
     assert "Pausado por seguridad" in inicio
+
+def test_rebalanceo_adaptativo_con_slippage_respeta_limites():
+    from app.adaptive_trading import ejecutar_decision_demo
+    portafolio = crear_portafolio(Decimal("300000"), Decimal("175"))
+    decision = {"accion": "ACUMULAR_COP", "modo": "DEMO", "operaciones_reales": False}
+    resultado = ejecutar_decision_demo(portafolio, decision, 4000, slippage=Decimal("0.0005"))
+    assert resultado["operacion"] in ("VENTA_USDT_DEMO", "NINGUNA")
+    if resultado["operacion"] != "NINGUNA":
+        assert Decimal("0.40") <= resultado["porcentaje_cop"] <= Decimal("0.60")
