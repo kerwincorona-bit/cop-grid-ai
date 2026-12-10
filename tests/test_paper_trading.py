@@ -151,3 +151,18 @@ def test_operaciones_no_son_reales():
     assert portafolio["modo"] == "DEMO"
     assert portafolio["operaciones_reales"] is False
     assert "orden" not in portafolio
+
+@pytest.mark.parametrize("cop,usdt", [
+    ("1e999999", "0"),
+    ("0", "1e999999"),
+    ("1000000000000001", "0"),
+])
+def test_rechaza_saldos_fuera_de_limites(cop, usdt):
+    with pytest.raises(ValueError):
+        crear_portafolio(cop, usdt)
+
+
+def test_rechaza_precio_extremo():
+    portafolio = crear_portafolio(500000, 125)
+    with pytest.raises(ValueError):
+        valorar_portafolio(portafolio, "1e999999")
