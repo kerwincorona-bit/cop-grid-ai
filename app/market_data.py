@@ -144,6 +144,25 @@ def obtener_info_simbolo(simbolo="USDTCOP"):
     return informacion
 
 
+def obtener_filtros_simbolo(simbolo="USDTCOP"):
+    """Devuelve límites públicos LOT_SIZE y notional del símbolo Spot."""
+    informacion = obtener_info_simbolo(simbolo)
+    filtros = informacion.get("filters")
+    if not isinstance(filtros, list):
+        raise RuntimeError("Binance no devolvió filtros del símbolo")
+    por_tipo = {f.get("filterType"): f for f in filtros if isinstance(f, dict)}
+    lote = por_tipo.get("LOT_SIZE") or por_tipo.get("MARKET_LOT_SIZE")
+    notional = por_tipo.get("NOTIONAL") or por_tipo.get("MIN_NOTIONAL")
+    if not isinstance(lote, dict):
+        raise RuntimeError("Binance no devolvió LOT_SIZE para el símbolo")
+    min_qty = _a_decimal(lote.get("minQty"), "minQty")
+    step_size = _a_decimal(lote.get("stepSize"), "stepSize")
+    min_notional = _a_decimal((notional or {}).get("minNotional", "0"), "minNotional")
+    if min_qty < 0 or step_size <= 0 or min_notional < 0:
+        raise RuntimeError("Los filtros del símbolo son inválidos")
+    return {"min_qty": min_qty, "step_size": step_size, "min_notional": min_notional}
+
+
 def obtener_precio_actual(simbolo="USDTCOP"):
     """Obtiene el último precio publicado para el símbolo."""
 
