@@ -59,7 +59,7 @@ async def limitar_solicitudes(request: Request, call_next):
 class SimulacionRequest(BaseModel):
     cop: Decimal = Decimal(str(INITIAL_COP))
     usdt_valor_cop: Decimal = Decimal(str(INITIAL_USDT_VALUE_COP))
-    sesion_id: str = Field(default_factory=lambda: f"demo-{uuid4().hex}", min_length=1, max_length=80)
+    sesion_id: str = Field(default_factory=lambda: f"demo-{uuid4()}", min_length=1, max_length=80)
 
 
 def _validar_identificador_sesion(sesion_id):
