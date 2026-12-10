@@ -72,6 +72,7 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), 
         raise ValueError("El precio o deslizamiento no es válido")
     precio_compra = precio * (Decimal("1") + slippage)
     precio_venta = precio * (Decimal("1") - slippage)
+    aplicar_filtros = reglas_simbolo is not None
     reglas = reglas_simbolo or {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")}
     if not isinstance(reglas, dict):
         raise ValueError("Filtros del símbolo inválidos")
@@ -134,8 +135,9 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), 
                 raise ValueError("Factor de comisión inválido")
             valor_usdt_a_vender = diferencia / divisor
             cantidad_usdt = valor_usdt_a_vender / precio
-            cantidad_usdt = (cantidad_usdt / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
-            if valor_usdt_a_vender < MINIMO_REBALANCEO_COP or cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional:
+            if aplicar_filtros:
+                cantidad_usdt = (cantidad_usdt / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
+            if valor_usdt_a_vender < MINIMO_REBALANCEO_COP or (aplicar_filtros and (cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional)):
                 estado = "IMPORTE_INFERIOR_MINIMO_O_REGLAS_SIMBOLO"
             elif cantidad_usdt > 0:
                 ultimo = portafolio.get("ultimo_rebalanceo_utc")
@@ -160,9 +162,9 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), 
             if divisor <= 0:
                 raise ValueError("Factor de comisión inválido")
             cantidad_cop = (-diferencia) / divisor
-            cantidad_bruta = (cantidad_cop / precio_compra / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
+            cantidad_bruta = (cantidad_cop / precio_compra / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size if aplicar_filtros else cantidad_cop / precio_compra
             notional_compra = cantidad_bruta * precio_compra
-            if cantidad_cop < MINIMO_REBALANCEO_COP or cantidad_bruta < min_qty or notional_compra < min_notional:
+            if cantidad_cop < MINIMO_REBALANCEO_COP or (aplicar_filtros and (cantidad_bruta < min_qty or notional_compra < min_notional)):
                 estado = "IMPORTE_INFERIOR_MINIMO_O_REGLAS_SIMBOLO"
             elif cantidad_cop > 0:
                 cantidad_cop = notional_compra
