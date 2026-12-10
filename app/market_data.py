@@ -5,6 +5,7 @@ claves API privadas.
 """
 
 import re
+from functools import lru_cache
 from decimal import Decimal, InvalidOperation
 
 import requests
@@ -144,6 +145,7 @@ def obtener_info_simbolo(simbolo="USDTCOP"):
     return informacion
 
 
+@lru_cache(maxsize=32)
 def obtener_filtros_simbolo(simbolo="USDTCOP"):
     """Devuelve límites públicos LOT_SIZE y notional del símbolo Spot."""
     informacion = obtener_info_simbolo(simbolo)
