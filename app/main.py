@@ -99,7 +99,11 @@ def _anotar_historial_nuevo(portafolio, inicio, regimen, estrategia):
 
 def _crear_portafolio_inicial(solicitud, precio):
     usdt_inicial = solicitud.usdt_valor_cop / precio
-    return crear_portafolio(cop=solicitud.cop, usdt=usdt_inicial)
+    portafolio = crear_portafolio(cop=solicitud.cop, usdt=usdt_inicial)
+    # El capital inicial declarado aporta el costo base conocido del USDT.
+    portafolio["usdt_costo_cop"] = solicitud.usdt_valor_cop
+    portafolio["usdt_costo_conocido"] = usdt_inicial
+    return portafolio
 
 
 def _respuesta_error(error):
