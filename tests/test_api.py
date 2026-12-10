@@ -103,6 +103,7 @@ def test_simular_lateral_ejecuta_grid(monkeypatch):
     preparar_sesion(monkeypatch)
     precio_y_mercado(monkeypatch, "GRID_DEMO")
     monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -126,6 +127,7 @@ def test_simular_lateral_ejecuta_grid(monkeypatch):
 def test_simular_grid_demo(monkeypatch):
     preparar_sesion(monkeypatch)
     monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
