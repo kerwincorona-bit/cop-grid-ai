@@ -24,7 +24,7 @@ def precio_y_mercado(monkeypatch, accion="ACUMULAR_COP"):
         "analizar_mercado",
         lambda **kwargs: {"analisis": {"regimen": "ALCISTA"}},
     )
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("4000"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("4000"))
     monkeypatch.setattr(
         main,
         "generar_decision",
@@ -102,7 +102,7 @@ def test_simular_demo(monkeypatch):
 def test_simular_lateral_ejecuta_grid(monkeypatch):
     preparar_sesion(monkeypatch)
     precio_y_mercado(monkeypatch, "GRID_DEMO")
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -125,7 +125,7 @@ def test_simular_lateral_ejecuta_grid(monkeypatch):
 
 def test_simular_grid_demo(monkeypatch):
     preparar_sesion(monkeypatch)
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -187,7 +187,7 @@ def test_error_de_binance_no_expone_detalles(monkeypatch):
 
 def test_simular_grid_falla_sin_guardar_si_no_hay_rango(monkeypatch):
     preparar_sesion(monkeypatch)
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -215,7 +215,7 @@ def test_simular_transicion_ejecuta_grid_solo_con_rango_valido(monkeypatch):
         "analizar_mercado",
         lambda **kwargs: {"analisis": {"regimen": "TRANSICION"}},
     )
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -243,7 +243,7 @@ def test_simular_transicion_espera_si_no_hay_rango_valido(monkeypatch):
         "analizar_mercado",
         lambda **kwargs: {"analisis": {"regimen": "TRANSICION"}},
     )
-    monkeypatch.setattr(main, "obtener_precio_cerrado", lambda: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("3900"))
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -386,3 +386,47 @@ def test_mercado_libro_publico_solo_lectura(monkeypatch):
     assert respuesta.json()["simbolo"] == "USDTCOP"
     assert respuesta.json()["bids"][0]["precio"] == 4000
     assert respuesta.json()["operaciones_reales"] is False
+
+
+
+def test_mercado_velas_un_segundo_solo_lectura(monkeypatch):
+    monkeypatch.setattr(main, "obtener_velas_un_segundo", lambda **kwargs: [{
+        "open_time": 1700000000000,
+        "close_time": 1700000000999,
+        "open": Decimal("4000"),
+        "high": Decimal("4002"),
+        "low": Decimal("3999"),
+        "close": Decimal("4001"),
+        "volume": Decimal("3"),
+    }])
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("4001"))
+    respuesta = client.get("/mercado/velas/1s?segundos=10")
+    assert respuesta.status_code == 200
+    datos = respuesta.json()
+    assert datos["intervalo"] == "1s"
+    assert len(datos["velas"]) == 1
+    assert datos["velas"][0]["close"] == 4001
+    assert datos["operaciones_reales"] is False
+
+
+def test_mercado_velas_cinco_segundos_solo_lectura(monkeypatch):
+    def velas(**kwargs):
+        assert kwargs["tamano_vela"] == 5
+        return [{
+            "open_time": 1700000000000,
+            "close_time": 1700000004999,
+            "open": Decimal("4000"),
+            "high": Decimal("4002"),
+            "low": Decimal("3999"),
+            "close": Decimal("4001"),
+            "volume": Decimal("3"),
+        }]
+    monkeypatch.setattr(main, "obtener_velas_un_segundo", velas)
+    monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("4001"))
+    respuesta = client.get("/mercado/velas/5s?segundos=60")
+    assert respuesta.status_code == 200
+    datos = respuesta.json()
+    assert datos["intervalo"] == "5s"
+    assert len(datos["velas"]) == 1
+    assert datos["velas"][0]["close_time"] == 1700000004999
+    assert datos["operaciones_reales"] is False

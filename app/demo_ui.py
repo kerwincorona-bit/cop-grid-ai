@@ -39,7 +39,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 </div>
 <div class="layout">
 <div>
-<section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Mercado USDTCOP</h2><span class="pill">DATOS PÚBLICOS</span></div><p class="muted">Selecciona el marco temporal. Las velas y las órdenes pendientes se actualizan después de cada evaluación DEMO.</p><div class="buttons" id="timeframes"><button class="alt" data-interval="1m">1m</button><button class="alt" data-interval="5m">5m</button><button class="alt" data-interval="15m">15m</button><button data-interval="1h">1h</button><button class="alt" data-interval="4h">4h</button><button class="alt" data-interval="1d">1D</button></div><div class="grid" style="margin-top:10px"><div><div class="label">Máximo del periodo</div><strong id="market-high">—</strong></div><div><div class="label">Mínimo del periodo</div><strong id="market-low">—</strong></div><div><div class="label">Volumen base</div><strong id="market-volume">—</strong></div><div><div class="label">Velas visibles</div><strong id="market-count">—</strong></div></div><div class="chartbox" id="marketChart" style="margin-top:12px"></div></section>
+<section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Mercado USDTCOP</h2><span class="pill">DATOS PÚBLICOS</span></div><p class="muted">Selecciona el marco temporal. 5s agrupa operaciones públicas reales cada cinco segundos; las órdenes DEMO se evalúan con el precio actual.</p><div class="buttons" id="timeframes"><button data-interval="5s">5s</button><button class="alt" data-interval="1m">1m</button><button class="alt" data-interval="5m">5m</button><button class="alt" data-interval="15m">15m</button><button data-interval="1h">1h</button><button class="alt" data-interval="4h">4h</button><button class="alt" data-interval="1d">1D</button></div><div class="grid" style="margin-top:10px"><div><div class="label">Máximo del periodo</div><strong id="market-high">—</strong></div><div><div class="label">Mínimo del periodo</div><strong id="market-low">—</strong></div><div><div class="label">Volumen base</div><strong id="market-volume">—</strong></div><div><div class="label">Velas visibles</div><strong id="market-count">—</strong></div></div><div class="chartbox" id="marketChart" style="margin-top:12px"></div></section>
 <section class="card"><h2>Libro de órdenes USDTCOP</h2><p class="muted">Profundidad pública de Binance · solo lectura · no son órdenes de COP GRID AI</p><div class="grid"><div><h3 class="good">Compras (BID)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="bids"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div><div><h3 class="bad">Ventas (ASK)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="asks"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div></div><p id="book-time" class="muted">Esperando profundidad…</p></section>
 <section class="card"><h2>Historial de operaciones simuladas</h2><div class="scroll"><table><thead><tr><th>Tipo</th><th>Precio</th><th>COP utilizados</th><th>USDT</th><th>Comisión</th></tr></thead><tbody id="orders"><tr><td colspan="5">Todavía no hay operaciones registradas.</td></tr></tbody></table></div></section>
 </div>
@@ -56,8 +56,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 const $=id=>document.getElementById(id), KEY="cop-grid-ai-demo-session-v1";
 const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
-let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="1h";
-let autoEnabled=true,autoTimer=null,runBusy=false,autoStarted=false;
+let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="5s";
+let autoEnabled=true,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false;
+let pendingOrders=[],pendingFetchedAt=0;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
 const show=()=>{};
 async function get(url,opts){const r=await fetch(url,opts);const d=await r.json();if(!r.ok)throw Error(d.detail||"Error de servidor");return d;}
@@ -72,18 +73,27 @@ function drawPortfolio(p,price){
  $("orders").innerHTML=rows.length?rows.map(o=>'<tr><td class="good">'+(o.tipo||"OPERACIÓN")+'</td><td>'+money(o.precio)+'</td><td>'+money(o.cop_utilizados||o.cop_recibidos||0)+'</td><td>'+money(o.usdt_recibidos||o.usdt_utilizados||0)+'</td><td>'+String(Number(o.comision||0)*100)+'%</td></tr>').join(""):'<tr><td colspan="5">No hay operaciones ejecutadas todavía. Una decisión ESPERAR o SIN_NIVEL_ACTIVADO es válida y no crea una orden.</td></tr>';
 }
 async function market(){
- try{const d=await get("/mercado/grafica?intervalo="+encodeURIComponent(marketInterval));$("price").textContent=money(d.precio_actual)+" COP";$("market-time").textContent="Datos públicos · "+marketInterval+" · "+new Date().toLocaleTimeString("es-CO");
- const highs=d.velas.map(x=>Number(x.high)),lows=d.velas.map(x=>Number(x.low));$("market-high").textContent=money(Math.max(...highs));$("market-low").textContent=money(Math.min(...lows));$("market-volume").textContent=money(d.velas.reduce((s,x)=>s+Number(x.volume||0),0));$("market-count").textContent=String(d.velas.length);
+ try{const d=marketInterval==="5s"?await get("/mercado/velas/5s?segundos=60"):await get("/mercado/grafica?intervalo="+encodeURIComponent(marketInterval));$("price").textContent=money(d.precio_actual)+" COP";$("market-time").textContent="Datos públicos · "+marketInterval+" · "+new Date().toLocaleTimeString("es-CO");
+ const highs=d.velas.map(x=>Number(x.high)),lows=d.velas.map(x=>Number(x.low));$("market-high").textContent=highs.length?money(Math.max(...highs)):"—";$("market-low").textContent=lows.length?money(Math.min(...lows)):"—";$("market-volume").textContent=money(d.velas.reduce((s,x)=>s+Number(x.volume||0),0));$("market-count").textContent=String(d.velas.length);
  const labels=d.velas.map(x=>new Date(x.open_time).toLocaleString("es-CO",{day:"2-digit",hour:"2-digit",minute:"2-digit"}));
  if(marketChart)marketChart.remove();
- marketChart=LightweightCharts.createChart($("marketChart"),{autoSize:true,height:440,layout:{background:{color:"#111c30"},textColor:"#9caec7"},grid:{vertLines:{color:"#26364f"},horzLines:{color:"#26364f"}},rightPriceScale:{borderColor:"#34445d"},timeScale:{borderColor:"#34445d",timeVisible:true,secondsVisible:false},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:true,handleScale:true});
+ marketChart=LightweightCharts.createChart($("marketChart"),{autoSize:true,height:440,layout:{background:{color:"#111c30"},textColor:"#9caec7"},grid:{vertLines:{color:"#26364f"},horzLines:{color:"#26364f"}},rightPriceScale:{borderColor:"#34445d"},timeScale:{borderColor:"#34445d",timeVisible:true,secondsVisible:marketInterval==="5s"},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:true,handleScale:true});
  const candleSeries=marketChart.addCandlestickSeries({upColor:"#16a34a",downColor:"#ef4444",borderUpColor:"#16a34a",borderDownColor:"#ef4444",wickUpColor:"#16a34a",wickDownColor:"#ef4444",priceFormat:{type:"price",precision:0,minMove:1}});
  candleSeries.setData(d.velas.map(x=>({time:Math.floor(Number(x.open_time)/1000),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)})));
- candleSeries.createPriceLine({price:Number(d.precio_actual),color:"#facc15",lineWidth:1,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title:"Actual"});
+ if(d.velas.length){
+  candleSeries.createPriceLine({price:Number(d.precio_actual),color:"#facc15",lineWidth:1,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title:"Actual"});
+ }else{
+  $("market-time").textContent+=" · Sin operaciones públicas en este intervalo; no se inventan velas.";
+ }
  try{
-  const pending=await get("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim()));
-  const orders=pending.ordenes_pendientes||[];
-  orders.forEach(order=>{
+  // El cálculo de niveles GRID consulta velas horarias: actualizarlo cada
+  // actualizar cada 5 segundos sería innecesario y aumentaría la carga sobre Binance.
+  if(Date.now()-pendingFetchedAt>=5000){
+   const pending=await get("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim()));
+   pendingOrders=pending.ordenes_pendientes||[];
+   pendingFetchedAt=Date.now();
+  }
+  pendingOrders.forEach(order=>{
    const isBuy=order.tipo==="COMPRA";
    candleSeries.createPriceLine({
     price:Number(order.precio),
@@ -94,8 +104,8 @@ async function market(){
     title:isBuy?"COMPRA PENDIENTE":"VENTA PENDIENTE"
    });
   });
-  $("pending-state").textContent=orders.length
-   ?"Órdenes pendientes en el gráfico: "+orders.map(o=>o.tipo+" · "+money(o.precio)+" COP").join(" | ")+". Las ejecutadas solo aparecen en el historial."
+  $("pending-state").textContent=pendingOrders.length
+   ?"Órdenes pendientes en el gráfico: "+pendingOrders.map(o=>o.tipo+" · "+money(o.precio)+" COP").join(" | ")+". Las ejecutadas solo aparecen en el historial."
    :"No hay órdenes pendientes para mostrar. Las operaciones ejecutadas están únicamente en el historial.";
  }catch(e){
   $("pending-state").textContent="No se pudieron actualizar las órdenes pendientes: "+e.message;
@@ -138,7 +148,7 @@ function payload(){const cop=$("cop").value,usdt=$("usdt").value,id=$("session")
 $("session").addEventListener("change",()=>{localStorage.setItem(KEY,$("session").value.trim());sessionState();});
 $("analyze").onclick=()=>run("/analisis");$("simulate").onclick=()=>{const p=payload();if(p)run("/simular",p);};$("grid").onclick=()=>{const p=payload();if(p)run("/simular/grid",p);};
 $("refresh").onclick=async()=>{await market();await book();await sessionState();};
-document.querySelectorAll("#timeframes button").forEach(b=>b.addEventListener("click",async()=>{marketInterval=b.dataset.interval;document.querySelectorAll("#timeframes button").forEach(x=>x.classList.toggle("alt",x!==b));await market();}));
+document.querySelectorAll("#timeframes button").forEach(b=>b.addEventListener("click",async()=>{marketInterval=b.dataset.interval;document.querySelectorAll("#timeframes button").forEach(x=>x.classList.toggle("alt",x!==b));if(marketTimer)clearInterval(marketTimer);marketTimer=setInterval(market,marketInterval==="5s"?5000:30000);await market();}));
 async function automaticTick(){
  if(!autoEnabled||document.hidden||runBusy)return;
  const p=payload();
@@ -147,7 +157,6 @@ async function automaticTick(){
  const result=await run("/simular",p);
  if(result===null)return;
  $("auto-last").textContent="Última evaluación: "+new Date().toLocaleTimeString("es-CO")+" · "+(result&&result.simulacion?("Resultado: "+(result.simulacion.estado||result.simulacion.operacion||"registrado")):"consulta completada");
- await market();
  if(autoEnabled)$("auto-state").textContent="Activo · próxima evaluación en 5 segundos.";
 }
 function startAutomatic(){
@@ -181,7 +190,7 @@ market().then(async()=>{await sessionState();startAutomatic();});
 updateRegime();
 book();
 setInterval(updateRegime,5000);
-setInterval(market,30000);
+marketTimer=setInterval(market,5000);
 setInterval(book,10000);
 })();
 </script></body></html>
