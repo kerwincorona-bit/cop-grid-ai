@@ -606,3 +606,11 @@ def background_status():
         "modo": "DEMO",
         "operaciones_reales": False,
     }
+
+
+@app.get("/background/pending")
+def background_pending():
+    """Órdenes GRID pendientes de la sesión automática del servidor."""
+    sesion_id, _ = _configuracion_worker_demo()
+    resultado = grid_ordenes_pendientes(sesion_id)
+    return resultado
