@@ -43,7 +43,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <div>
 <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Mercado USDTCOP</h2><span class="pill">DATOS PÚBLICOS</span></div><p class="muted">Selecciona el marco temporal. 5s agrupa operaciones públicas reales cada cinco segundos; las órdenes DEMO se evalúan con el precio actual.</p><div class="buttons" id="timeframes"><button data-interval="5s">5s</button><button class="alt" data-interval="1m">1m</button><button class="alt" data-interval="5m">5m</button><button class="alt" data-interval="15m">15m</button><button data-interval="1h">1h</button><button class="alt" data-interval="4h">4h</button><button class="alt" data-interval="1d">1D</button></div><div class="grid" style="margin-top:10px"><div><div class="label">Máximo del periodo</div><strong id="market-high">—</strong></div><div><div class="label">Mínimo del periodo</div><strong id="market-low">—</strong></div><div><div class="label">Volumen base</div><strong id="market-volume">—</strong></div><div><div class="label">Velas visibles</div><strong id="market-count">—</strong></div></div><div class="chartbox" id="marketChart" style="margin-top:12px"></div></section>
 <section class="card"><h2>Libro de órdenes USDTCOP</h2><p class="muted">Profundidad pública de Binance · solo lectura · no son órdenes de COP GRID AI</p><div class="grid"><div><h3 class="good">Compras (BID)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="bids"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div><div><h3 class="bad">Ventas (ASK)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="asks"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div></div><p id="book-time" class="muted">Esperando profundidad…</p></section>
-<section class="card"><h2>Historial de operaciones simuladas</h2><div class="scroll"><table><thead><tr><th>Fecha UTC</th><th>Régimen</th><th>Tipo</th><th>Precio</th><th>COP utilizados</th><th>USDT</th><th>Comisión</th></tr></thead><tbody id="orders"><tr><td colspan="7">Todavía no hay operaciones registradas.</td></tr></tbody></table></div></section>
+<section class="card"><h2>Historial de operaciones simuladas</h2><div class="scroll"><table><thead><tr><th>Fecha UTC</th><th>Régimen</th><th>Tipo</th><th>Precio</th><th>COP utilizados</th><th>USDT</th><th>Comisión COP</th><th>Ganancia neta COP</th><th>Rentabilidad</th></tr></thead><tbody id="orders"><tr><td colspan="9">Todavía no hay operaciones registradas.</td></tr></tbody></table></div></section>
 </div>
 <div>
 <section class="card"><h2>Distribución de cartera</h2><div class="chartbox" style="height:210px"><canvas id="portfolioChart"></canvas></div><p id="total" class="kpi">—</p><p class="muted">Valor total estimado en COP</p></section>
@@ -108,7 +108,17 @@ function drawPortfolio(p,price){
  if(portfolioChart)portfolioChart.destroy();
  portfolioChart=new Chart($("portfolioChart"),{type:"doughnut",data:{labels:["COP","USDT (valor COP)"],datasets:[{data:[cop,usdtCop]}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:"#dbeafe"}}}}});
  const rows=(p.historial||[]).slice().reverse();
- $("orders").innerHTML=rows.length?rows.map(o=>'<tr><td>'+(o.fecha_utc||"—")+'</td><td>'+(o.regimen||"—")+'</td><td class="good">'+(o.tipo||"OPERACIÓN")+'</td><td>'+money(o.precio)+'</td><td>'+money(o.cop_utilizados||o.cop_recibidos||0)+'</td><td>'+money(o.usdt_recibidos||o.usdt_utilizados||0)+'</td><td>'+String(Number(o.comision||0)*100)+'%</td></tr>').join(""):'<tr><td colspan="7">No hay operaciones ejecutadas todavía. Una decisión ESPERAR o SIN_NIVEL_ACTIVADO es válida y no crea una orden.</td></tr>';
+ $("orders").innerHTML=rows.length?rows.map(o=>{
+  const tipo=String(o.tipo||"OPERACIÓN");
+  const esCompra=tipo.includes("COMPRA");
+  const color=esCompra?"#22c55e":"#ef4444";
+  const ganancia=o.ganancia_neta_cop;
+  const rentabilidad=o.rentabilidad_pct;
+  const resultado=ganancia===undefined||ganancia===null?"No calculable":money(ganancia)+" COP";
+  const claseResultado=ganancia===undefined||ganancia===null?"muted":(Number(ganancia)>=0?"good":"bad");
+  const porcentaje=rentabilidad===undefined||rentabilidad===null?"—":Number(rentabilidad).toFixed(2)+"%";
+  return '<tr><td>'+(o.fecha_utc||"—")+'</td><td>'+(o.regimen||"—")+'</td><td style="color:'+color+';font-weight:800">'+tipo+'</td><td>'+money(o.precio)+'</td><td>'+money(o.cop_utilizados||o.cop_recibidos||0)+'</td><td>'+money(o.usdt_recibidos||o.usdt_utilizados||0)+'</td><td>'+money(o.comision_cop||0)+' COP ('+String(Number(o.comision||0)*100)+'%)</td><td class="'+claseResultado+'">'+resultado+'</td><td class="'+claseResultado+'">'+porcentaje+'</td></tr>';
+ }).join(""):'<tr><td colspan="9">No hay operaciones ejecutadas todavía. Una decisión ESPERAR o SIN_NIVEL_ACTIVADO es válida y no crea una orden.</td></tr>';
 }
 async function refreshAnalysis(){
  try{
