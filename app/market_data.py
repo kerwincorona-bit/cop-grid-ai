@@ -302,3 +302,44 @@ def obtener_libro_ordenes(simbolo="USDTCOP", limite=10):
     resultado["modo"] = "DATOS_PUBLICOS"
     resultado["operaciones_reales"] = False
     return resultado
+
+
+def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60):
+    """Construye velas OHLCV de 1 segundo con operaciones agregadas públicas.
+    Solo devuelve segundos con operaciones reales; no inventa velas en huecos.
+    """
+    from datetime import datetime, timezone
+    simbolo = _validar_simbolo(simbolo)
+    if isinstance(segundos, bool) or not isinstance(segundos, int) or not 1 <= segundos <= 120:
+        raise ValueError("El periodo debe estar entre 1 y 120 segundos")
+    fin_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    inicio_ms = fin_ms - segundos * 1000
+    datos = _consultar("/api/v3/aggTrades", {
+        "symbol": simbolo, "startTime": inicio_ms, "endTime": fin_ms, "limit": 1000
+    })
+    if not isinstance(datos, list):
+        raise RuntimeError("Binance devolvió operaciones agregadas inválidas")
+    velas = {}
+    for trade in datos:
+        if not isinstance(trade, dict):
+            raise RuntimeError("Binance devolvió una operación inválida")
+        tiempo = _a_entero(trade.get("T"), "tiempo de operación")
+        precio = _a_decimal(trade.get("p"), "precio de operación")
+        cantidad = _a_decimal(trade.get("q"), "cantidad de operación")
+        _a_entero(trade.get("a"), "identificador de operación")
+        if tiempo < inicio_ms or tiempo > fin_ms or precio <= 0 or cantidad <= 0:
+            raise RuntimeError("Binance devolvió una operación fuera de rango")
+        apertura_ms = (tiempo // 1000) * 1000
+        vela = velas.get(apertura_ms)
+        if vela is None:
+            velas[apertura_ms] = {
+                "open_time": apertura_ms, "close_time": apertura_ms + 999,
+                "open": precio, "high": precio, "low": precio,
+                "close": precio, "volume": cantidad,
+            }
+        else:
+            vela["high"] = max(vela["high"], precio)
+            vela["low"] = min(vela["low"], precio)
+            vela["close"] = precio
+            vela["volume"] += cantidad
+    return [velas[t] for t in sorted(velas)]
