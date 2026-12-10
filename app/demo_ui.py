@@ -205,7 +205,25 @@ async function run(path,body){
 function payload(){const cop=$("cop").value,usdt=$("usdt").value,id=$("session").value.trim();if(!cop||!usdt||!id||Number(cop)<0||Number(usdt)<0||(!Number(cop)&&!Number(usdt))){$("status").textContent="Revisa los saldos y la sesión.";return null;}localStorage.setItem(KEY,id);return {cop,usdt_valor_cop:usdt,sesion_id:id};}
 $("session").addEventListener("change",()=>{localStorage.setItem(KEY,$("session").value.trim());sessionState();});
 $("analyze").onclick=()=>run("/analisis");$("simulate").onclick=()=>{const p=payload();if(p)run("/simular",p);};$("grid").onclick=()=>{const p=payload();if(p)run("/simular/grid",p);};
-$("refresh").onclick=async()=>{await market();await book();await sessionState();};
+$("refresh").onclick=async()=>{
+ const button=$("refresh");
+ if(button.dataset.busy==="1")return;
+ button.dataset.busy="1";button.disabled=true;
+ $("status").textContent="Actualizando mercado, libro e información de la sesión DEMO…";
+ try{
+  pendingFetchedAt=0;
+  await market();
+  await book();
+  await sessionState();
+  await backgroundStatus();
+  $("status").textContent="Panel actualizado · "+new Date().toLocaleTimeString("es-CO");
+ }catch(e){
+  $("status").textContent="No se pudo actualizar el panel: "+e.message;
+ }finally{
+  button.dataset.busy="0";
+  button.disabled=false;
+ }
+};
 document.querySelectorAll("#timeframes button").forEach(b=>b.addEventListener("click",async()=>{marketInterval=b.dataset.interval;document.querySelectorAll("#timeframes button").forEach(x=>x.classList.toggle("alt",x!==b));if(marketTimer)clearInterval(marketTimer);marketTimer=setInterval(market,marketInterval==="5s"?5000:30000);await market();}));
 async function automaticTick(){
  if(!autoEnabled||document.hidden||runBusy)return;
