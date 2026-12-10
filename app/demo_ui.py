@@ -58,6 +58,7 @@ const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Ma
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
 let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="1h";
 let autoEnabled=true,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false;
+let pendingOrders=[],pendingFetchedAt=0;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
 const show=()=>{};
 async function get(url,opts){const r=await fetch(url,opts);const d=await r.json();if(!r.ok)throw Error(d.detail||"Error de servidor");return d;}
@@ -85,9 +86,14 @@ async function market(){
   $("market-time").textContent+=" · Sin operaciones públicas en este intervalo; no se inventan velas.";
  }
  try{
-  const pending=await get("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim()));
-  const orders=pending.ordenes_pendientes||[];
-  orders.forEach(order=>{
+  // El cálculo de niveles GRID consulta velas horarias: actualizarlo cada
+  // segundo sería innecesario y aumentaría la carga sobre Binance.
+  if(Date.now()-pendingFetchedAt>=5000){
+   const pending=await get("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim()));
+   pendingOrders=pending.ordenes_pendientes||[];
+   pendingFetchedAt=Date.now();
+  }
+  pendingOrders.forEach(order=>{
    const isBuy=order.tipo==="COMPRA";
    candleSeries.createPriceLine({
     price:Number(order.precio),
@@ -98,8 +104,8 @@ async function market(){
     title:isBuy?"COMPRA PENDIENTE":"VENTA PENDIENTE"
    });
   });
-  $("pending-state").textContent=orders.length
-   ?"Órdenes pendientes en el gráfico: "+orders.map(o=>o.tipo+" · "+money(o.precio)+" COP").join(" | ")+". Las ejecutadas solo aparecen en el historial."
+  $("pending-state").textContent=pendingOrders.length
+   ?"Órdenes pendientes en el gráfico: "+pendingOrders.map(o=>o.tipo+" · "+money(o.precio)+" COP").join(" | ")+". Las ejecutadas solo aparecen en el historial."
    :"No hay órdenes pendientes para mostrar. Las operaciones ejecutadas están únicamente en el historial.";
  }catch(e){
   $("pending-state").textContent="No se pudieron actualizar las órdenes pendientes: "+e.message;
