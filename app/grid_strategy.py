@@ -96,10 +96,13 @@ def ejecutar_grid_demo(
 
     estado_grid = _validar_estado_grid(portafolio)
 
-    if precio > compra:
+    # Rearmar solo tras alejarse al menos el 25% de la distancia entre
+    # niveles. Evita que una oscilacion de 1 COP reactive la misma orden.
+    distancia_rearme = (venta - compra) * Decimal("0.25")
+    if precio >= compra + distancia_rearme:
         estado_grid["compra_bloqueada"] = False
 
-    if precio < venta:
+    if precio <= venta - distancia_rearme:
         estado_grid["venta_bloqueada"] = False
 
     if not inferior <= precio <= superior:
