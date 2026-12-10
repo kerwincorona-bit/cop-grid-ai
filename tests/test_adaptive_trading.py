@@ -234,3 +234,41 @@ def test_rebalancea_al_alza_si_cop_esta_bajo_objetivo_bajista():
     )
     assert resultado["operacion"] == "VENTA_USDT_DEMO"
     assert abs(resultado["porcentaje_cop"] - Decimal("0.40")) < PRECISION
+
+
+def test_720_ciclos_con_ruido_pequeno_no_operan():
+    portafolio = crear_portafolio(600000, Decimal("100"))
+    decision = crear_decision("ACUMULAR_COP")
+    for precio in [3999, 4000, 4001] * 240:
+        resultado = ejecutar_decision_demo(portafolio, decision, precio)
+        assert resultado["operacion"] == "NINGUNA"
+    assert portafolio["historial"] == []
+
+
+def test_segunda_evaluacion_al_mismo_precio_no_agrega_polvo():
+    portafolio = crear_portafolio(750000, Decimal("62.5"))
+    decision = crear_decision("ACUMULAR_USDT")
+    primera = ejecutar_decision_demo(portafolio, decision, 4000)
+    cantidad = len(portafolio["historial"])
+    segunda = ejecutar_decision_demo(portafolio, decision, 4000)
+    assert primera["operacion"] == "COMPRA_USDT_DEMO"
+    assert segunda["operacion"] == "NINGUNA"
+    assert len(portafolio["historial"]) == cantidad
+
+
+def test_no_ejecuta_rebalanceo_inferior_a_1000_cop():
+    portafolio = crear_portafolio(6250, Decimal("0.9375"))
+    resultado = ejecutar_decision_demo(
+        portafolio, crear_decision("ACUMULAR_COP"), 4000
+    )
+    assert resultado["operacion"] == "NINGUNA"
+    assert resultado["estado"] == "IMPORTE_INFERIOR_MINIMO"
+    assert portafolio["historial"] == []
+
+
+def test_panel_automatico_inicia_pausado():
+    from app.demo_ui import DEMO_HTML
+    assert "let autoEnabled=false" in DEMO_HTML
+    inicio = DEMO_HTML.split("market().then(async()=>", 1)[1]
+    assert "startAutomatic();" not in inicio
+    assert "Pausado por seguridad" in inicio
