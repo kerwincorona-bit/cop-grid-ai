@@ -190,7 +190,7 @@ market().then(async()=>{await sessionState();startAutomatic();});
 updateRegime();
 book();
 setInterval(updateRegime,5000);
-marketTimer=setInterval(market,30000);
+marketTimer=setInterval(market,5000);
 setInterval(book,10000);
 })();
 </script></body></html>
