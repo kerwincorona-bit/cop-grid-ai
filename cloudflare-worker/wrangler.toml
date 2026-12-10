@@ -1,0 +1,6 @@
+name = "cop-grid-ai-demo-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-10"
+
+[triggers]
+crons = ["* * * * *"]
