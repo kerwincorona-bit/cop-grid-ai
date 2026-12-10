@@ -450,3 +450,19 @@ def test_historial_incluye_fecha_regimen_y_estrategia(monkeypatch):
     assert historial[-1]["fecha_utc"]
     assert historial[-1]["regimen"] == "ALCISTA"
     assert historial[-1]["estrategia"] == "ACUMULAR_COP"
+
+
+def test_historial_sesion_paginado(monkeypatch):
+    portafolio = crear_portafolio(500000, Decimal("125"))
+    portafolio["historial"] = [
+        {"tipo": "COMPRA_USDT", "precio": Decimal(str(3900 + i))}
+        for i in range(3)
+    ]
+    monkeypatch.setattr(main, "cargar_portafolio", lambda session_id: portafolio)
+    respuesta = client.get("/sesion/demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef/historial?limite=2&desplazamiento=1")
+    assert respuesta.status_code == 200
+    datos = respuesta.json()
+    assert datos["total"] == 3
+    assert len(datos["registros"]) == 1
+    assert datos["registros"][0]["precio"] == 3900
+    assert datos["operaciones_reales"] is False
