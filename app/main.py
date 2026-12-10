@@ -108,6 +108,8 @@ def _ejecutar_grid_con_rango(portafolio, precio, rango):
         limite_superior=rango["limite_superior"],
         nivel_compra=rango["nivel_compra"],
         nivel_venta=rango["nivel_venta"],
+        niveles_compra=rango.get("niveles_compra"),
+        niveles_venta=rango.get("niveles_venta"),
     )
 
 
@@ -266,18 +268,19 @@ def grid_ordenes_pendientes(sesion_id: str = Query(..., min_length=1, max_length
             portafolio = {}
         estado = portafolio.get("grid_estado") or {}
         pendientes = []
-        if not estado.get("compra_bloqueada", False):
-            pendientes.append({
-                "tipo": "COMPRA",
-                "precio": rango["nivel_compra"],
-                "estado": "PENDIENTE",
-            })
-        if not estado.get("venta_bloqueada", False):
-            pendientes.append({
-                "tipo": "VENTA",
-                "precio": rango["nivel_venta"],
-                "estado": "PENDIENTE",
-            })
+        niveles_estado = portafolio.get("grid_niveles_estado", {})
+        if rango.get("niveles_compra") is not None:
+            for nivel in rango["niveles_compra"]:
+                if not niveles_estado.get(f"C:{nivel}", False):
+                    pendientes.append({"tipo": "COMPRA", "precio": nivel, "estado": "PENDIENTE"})
+            for nivel in rango["niveles_venta"]:
+                if not niveles_estado.get(f"V:{nivel}", False):
+                    pendientes.append({"tipo": "VENTA", "precio": nivel, "estado": "PENDIENTE"})
+        else:
+            if not estado.get("compra_bloqueada", False):
+                pendientes.append({"tipo": "COMPRA", "precio": rango["nivel_compra"], "estado": "PENDIENTE"})
+            if not estado.get("venta_bloqueada", False):
+                pendientes.append({"tipo": "VENTA", "precio": rango["nivel_venta"], "estado": "PENDIENTE"})
         return {
             "sesion_id": sesion_id,
             "precio_referencia": precio,
