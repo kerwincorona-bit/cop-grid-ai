@@ -147,8 +147,8 @@ async function automaticTick(){
  const result=await run("/simular",p);
  if(result===null)return;
  $("auto-last").textContent="Última evaluación: "+new Date().toLocaleTimeString("es-CO")+" · "+(result&&result.simulacion?("Resultado: "+(result.simulacion.estado||result.simulacion.operacion||"registrado")):"consulta completada");
- await market();
- if(autoEnabled)$("auto-state").textContent="Activo · próxima evaluación en 5 segundos.";
+ if(marketInterval==="1s")await market();
+ if(autoEnabled)$("auto-state").textContent="Activo · próxima evaluación en 1 segundo.";
 }
 function startAutomatic(){
  if(autoTimer)clearInterval(autoTimer);
