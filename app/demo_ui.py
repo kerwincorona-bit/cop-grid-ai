@@ -57,7 +57,7 @@ const $=id=>document.getElementById(id), KEY="cop-grid-ai-demo-session-v1";
 const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
 let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="5s";
-let autoEnabled=true,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false;
+let autoEnabled=true,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false,marketBusy=false,bookBusy=false;
 let pendingOrders=[],pendingFetchedAt=0;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
 const show=()=>{};
@@ -73,6 +73,8 @@ function drawPortfolio(p,price){
  $("orders").innerHTML=rows.length?rows.map(o=>'<tr><td class="good">'+(o.tipo||"OPERACIÓN")+'</td><td>'+money(o.precio)+'</td><td>'+money(o.cop_utilizados||o.cop_recibidos||0)+'</td><td>'+money(o.usdt_recibidos||o.usdt_utilizados||0)+'</td><td>'+String(Number(o.comision||0)*100)+'%</td></tr>').join(""):'<tr><td colspan="5">No hay operaciones ejecutadas todavía. Una decisión ESPERAR o SIN_NIVEL_ACTIVADO es válida y no crea una orden.</td></tr>';
 }
 async function market(){
+ if(marketBusy)return;
+ marketBusy=true;
  try{const d=marketInterval==="5s"?await get("/mercado/velas/5s?segundos=60"):await get("/mercado/grafica?intervalo="+encodeURIComponent(marketInterval));$("price").textContent=money(d.precio_actual)+" COP";$("market-time").textContent="Datos públicos · "+marketInterval+" · "+new Date().toLocaleTimeString("es-CO");
  const highs=d.velas.map(x=>Number(x.high)),lows=d.velas.map(x=>Number(x.low));$("market-high").textContent=highs.length?money(Math.max(...highs)):"—";$("market-low").textContent=lows.length?money(Math.min(...lows)):"—";$("market-volume").textContent=money(d.velas.reduce((s,x)=>s+Number(x.volume||0),0));$("market-count").textContent=String(d.velas.length);
  const labels=d.velas.map(x=>new Date(x.open_time).toLocaleString("es-CO",{day:"2-digit",hour:"2-digit",minute:"2-digit"}));
@@ -113,9 +115,12 @@ async function market(){
  marketChart.timeScale().fitContent();
  if(lastPortfolio)drawPortfolio(lastPortfolio,d.precio_actual);
  }catch(e){$("market-time").textContent="No se pudo cargar el mercado: "+e.message;}
+ finally{marketBusy=false;}
 }
 
 async function book(){
+ if(bookBusy)return;
+ bookBusy=true;
  try{
   const d=await get("/mercado/libro");
   const rows=side=>d[side].map(x=>'<tr><td>'+money(x.precio)+'</td><td>'+money(x.cantidad)+'</td></tr>').join("");
@@ -123,6 +128,7 @@ async function book(){
   $("asks").innerHTML=rows("asks")||'<tr><td colspan="2">Sin niveles disponibles</td></tr>';
   $("book-time").textContent="Libro público actualizado · "+new Date().toLocaleTimeString("es-CO")+" · Solo lectura";
  }catch(e){$("book-time").textContent="Libro no disponible: "+e.message;}
+ finally{bookBusy=false;}
 }
 
 async function sessionState(){
@@ -171,25 +177,9 @@ function stopAutomatic(){
 }
 $("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
-async function updateRegime(){
- try{
-  const d=await get("/analisis");
-  const a=d.resultado&&d.resultado.analisis;
-  const dec=d.decision;
-  if(a){
-   lastAnalysis=a;
-   $("regime").textContent=a.regimen||"Sin clasificación";
-   const details=dec?(dec.accion||"")+(dec.explicacion?" · "+dec.explicacion:""):"";
-   $("action").textContent=details+" · Análisis actualizado "+new Date().toLocaleTimeString("es-CO")+" (vela 1h cerrada)";
-  }
- }catch(e){
-  $("action").textContent="No se pudo actualizar el régimen: "+e.message;
- }
-}
+
 market().then(async()=>{await sessionState();startAutomatic();});
-updateRegime();
 book();
-setInterval(updateRegime,5000);
 marketTimer=setInterval(market,5000);
 setInterval(book,10000);
 })();
