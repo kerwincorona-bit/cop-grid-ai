@@ -44,7 +44,7 @@ async def limitar_solicitudes(request: Request, call_next):
     ventana = _rate_buckets[clave]
     while ventana and now - ventana[0] >= 60:
         ventana.popleft()
-    limite = 12 if mutating else 120
+    limite = 60 if mutating else 120
     if len(ventana) >= limite:
         return JSONResponse(status_code=429, content={"detail": "Demasiadas solicitudes. Espera un minuto e inténtalo de nuevo."}, headers={"Retry-After": "60"})
     ventana.append(now)
