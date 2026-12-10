@@ -360,3 +360,9 @@ def test_rechaza_limite_libro_ordenes_invalido():
 
     with pytest.raises(ValueError):
         obtener_libro_ordenes(limite=7)
+
+
+def test_rechaza_ventana_5s_no_alineada():
+    from app.market_data import obtener_velas_un_segundo
+    with pytest.raises(ValueError, match="múltiplo"):
+        obtener_velas_un_segundo(segundos=7, tamano_vela=5)
