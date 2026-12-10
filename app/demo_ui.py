@@ -141,7 +141,27 @@ function stopAutomatic(){
 }
 $("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
-market().then(async()=>{await sessionState();startAutomatic();});book();setInterval(market,30000);setInterval(book,10000);
+async function updateRegime(){
+ try{
+  const d=await get("/analisis");
+  const a=d.resultado&&d.resultado.analisis;
+  const dec=d.decision;
+  if(a){
+   lastAnalysis=a;
+   $("regime").textContent=a.regimen||"Sin clasificación";
+   const details=dec?(dec.accion||"")+(dec.explicacion?" · "+dec.explicacion:""):"";
+   $("action").textContent=details+" · Análisis actualizado "+new Date().toLocaleTimeString("es-CO")+" (vela 1h cerrada)";
+  }
+ }catch(e){
+  $("action").textContent="No se pudo actualizar el régimen: "+e.message;
+ }
+}
+market().then(async()=>{await sessionState();startAutomatic();});
+updateRegime();
+book();
+setInterval(updateRegime,30000);
+setInterval(market,30000);
+setInterval(book,10000);
 })();
 </script></body></html>
 """
