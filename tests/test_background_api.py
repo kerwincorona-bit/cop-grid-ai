@@ -46,3 +46,44 @@ def test_background_status_is_safe_when_worker_not_configured(monkeypatch):
     assert response.status_code == 200
     assert response.json()["configurado"] is False
     assert response.json()["operaciones_reales"] is False
+
+
+
+def test_background_status_hides_portfolio_without_token(monkeypatch):
+    monkeypatch.setenv("DEMO_SESSION_ID", SESSION_ID)
+    monkeypatch.setenv("DEMO_WORKER_TOKEN", TOKEN)
+    response = client.get("/background/status")
+    assert response.status_code == 200
+    assert response.json()["configurado"] is True
+    assert response.json()["autorizado"] is False
+    assert "portafolio" not in response.json()
+
+
+def test_background_status_requires_worker_token_for_portfolio(monkeypatch):
+    monkeypatch.setenv("DEMO_SESSION_ID", SESSION_ID)
+    monkeypatch.setenv("DEMO_WORKER_TOKEN", TOKEN)
+    monkeypatch.setattr(
+        main,
+        "cargar_portafolio",
+        lambda session_id: {
+            "cop": 500000,
+            "usdt": 1000,
+            "historial": [],
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        },
+    )
+    response = client.get(
+        "/background/status",
+        headers={"Authorization": "Bearer " + TOKEN},
+    )
+    assert response.status_code == 200
+    assert response.json()["autorizado"] is True
+    assert response.json()["portafolio"]["cop"] == 500000
+
+
+def test_background_pending_requires_worker_token(monkeypatch):
+    monkeypatch.setenv("DEMO_SESSION_ID", SESSION_ID)
+    monkeypatch.setenv("DEMO_WORKER_TOKEN", TOKEN)
+    response = client.get("/background/pending")
+    assert response.status_code == 401
