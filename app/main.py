@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import logging
+import re
 import time
 from collections import defaultdict, deque
 from decimal import Decimal
@@ -61,6 +62,14 @@ class SimulacionRequest(BaseModel):
     sesion_id: str = Field(default_factory=lambda: f"demo-{uuid4().hex}", min_length=1, max_length=80)
 
 
+def _validar_identificador_sesion(sesion_id):
+    # El ID de sesión funciona como credencial portadora: exigir UUID v4
+    # evita nombres predecibles como "demo-1" que permitirían secuestro.
+    patron = r"^demo-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+    if not isinstance(sesion_id, str) or not re.fullmatch(patron, sesion_id):
+        raise ValueError("El identificador de sesión debe ser un UUID DEMO aleatorio")
+
+
 def _validar_saldos(solicitud):
     if (
         not solicitud.cop.is_finite()
@@ -73,12 +82,7 @@ def _validar_saldos(solicitud):
         raise ValueError("El capital inicial supera el límite máximo permitido para DEMO")
     if solicitud.cop == 0 and solicitud.usdt_valor_cop == 0:
         raise ValueError("El portafolio necesita capital inicial")
-    if (
-        not isinstance(solicitud.sesion_id, str)
-        or not solicitud.sesion_id.strip()
-        or len(solicitud.sesion_id) > 80
-    ):
-        raise ValueError("El identificador de sesión debe tener entre 1 y 80 caracteres")
+    _validar_identificador_sesion(solicitud.sesion_id)
 
 
 def _anotar_historial_nuevo(portafolio, inicio, regimen, estrategia):
@@ -267,8 +271,7 @@ def mercado_libro():
 def resumen_sesion_demo(sesion_id: str):
     """Devuelve cartera e historial guardados; solo lectura."""
     try:
-        if not sesion_id.strip() or len(sesion_id) > 80:
-            raise ValueError("Identificador inválido")
+        _validar_identificador_sesion(sesion_id)
         portafolio = cargar_portafolio(sesion_id)
         return {
             "sesion_id": sesion_id,
@@ -289,8 +292,7 @@ def resumen_sesion_demo(sesion_id: str):
 def grid_ordenes_pendientes(sesion_id: str = Query(..., min_length=1, max_length=80)):
     """Devuelve solo niveles GRID aún pendientes; es una consulta de solo lectura."""
     try:
-        if not sesion_id.strip():
-            raise ValueError("Identificador inválido")
+        _validar_identificador_sesion(sesion_id)
         precio = obtener_precio_actual(simbolo="USDTCOP")
         rango = obtener_rango_grid_binance(
             simbolo="USDTCOP", intervalo="1h", limite=100
