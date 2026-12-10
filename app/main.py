@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
+import hmac
 import logging
+import os
 import re
 import time
 from collections import defaultdict, deque
@@ -538,3 +540,69 @@ def simular_grid(solicitud: SimulacionRequest):
         }
     except (ValueError, RuntimeError, OSError, psycopg.Error) as error:
         _respuesta_error(error)
+
+
+def _configuracion_worker_demo():
+    sesion_id = os.getenv("DEMO_SESSION_ID", "").strip()
+    token = os.getenv("DEMO_WORKER_TOKEN", "").strip()
+    if not sesion_id or len(token) < 32:
+        raise HTTPException(
+            status_code=503,
+            detail="El trabajador DEMO no está configurado en el servidor.",
+        )
+    try:
+        _validar_identificador_sesion(sesion_id)
+    except ValueError as error:
+        raise HTTPException(status_code=503, detail="La sesión del trabajador DEMO no es válida.") from error
+    return sesion_id, token
+
+
+@app.post("/background/tick")
+def background_tick(request: Request):
+    """Ciclo automático DEMO protegido para el proceso de segundo plano."""
+    sesion_id, token = _configuracion_worker_demo()
+    autorizacion = request.headers.get("authorization", "")
+    if not hmac.compare_digest(autorizacion, "Bearer " + token):
+        raise HTTPException(status_code=401, detail="No autorizado")
+    try:
+        cop = Decimal(os.getenv("DEMO_INITIAL_COP", str(INITIAL_COP)))
+        usdt_valor_cop = Decimal(
+            os.getenv("DEMO_INITIAL_USDT_VALUE_COP", str(INITIAL_USDT_VALUE_COP))
+        )
+        solicitud = SimulacionRequest(
+            cop=cop,
+            usdt_valor_cop=usdt_valor_cop,
+            sesion_id=sesion_id,
+        )
+        return simular(solicitud)
+    except (ValueError, ArithmeticError) as error:
+        raise HTTPException(status_code=503, detail="Configuración de capital DEMO inválida.") from error
+
+
+@app.get("/background/status")
+def background_status():
+    """Estado de solo lectura de la sesión gestionada por el trabajador."""
+    sesion_id, _ = _configuracion_worker_demo()
+    try:
+        portafolio = cargar_portafolio(sesion_id)
+    except ValueError as error:
+        if str(error) == "Portafolio no encontrado":
+            return {
+                "configurado": True,
+                "existe": False,
+                "modo": "DEMO",
+                "operaciones_reales": False,
+            }
+        raise HTTPException(status_code=503, detail="No se pudo leer la sesión DEMO.") from error
+    except (OSError, psycopg.Error) as error:
+        _respuesta_error(error)
+    historial_total = len(portafolio["historial"])
+    return {
+        "configurado": True,
+        "existe": True,
+        "portafolio": {**portafolio, "historial": portafolio["historial"][-100:]},
+        "historial_total": historial_total,
+        "persistencia": tipo_persistencia(),
+        "modo": "DEMO",
+        "operaciones_reales": False,
+    }
