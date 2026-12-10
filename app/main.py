@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.config import INITIAL_COP, INITIAL_USDT_VALUE_COP
 from app.market_analysis import analizar_mercado
-from app.market_data import obtener_velas, obtener_precio_actual, obtener_libro_ordenes
+from app.market_data import obtener_velas, obtener_precio_actual, obtener_libro_ordenes, obtener_velas_un_segundo
 from app.decision_engine import generar_decision
 from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
@@ -183,6 +183,22 @@ def mercado_grafica(intervalo: str = Query(default="1h", max_length=3)):
         _respuesta_error(error)
 
 
+@app.get("/mercado/velas/1s")
+def mercado_velas_un_segundo(segundos: int = Query(default=60, ge=1, le=120)):
+    """Velas reales de 1 segundo construidas con operaciones públicas."""
+    try:
+        return {
+            "simbolo": "USDTCOP",
+            "intervalo": "1s",
+            "velas": obtener_velas_un_segundo(simbolo="USDTCOP", segundos=segundos),
+            "precio_actual": obtener_precio_actual(simbolo="USDTCOP"),
+            "modo": "DATOS_PUBLICOS",
+            "operaciones_reales": False,
+        }
+    except (ValueError, RuntimeError) as error:
+        _respuesta_error(error)
+
+
 @app.get("/mercado/libro")
 def mercado_libro():
     """Profundidad pública real de Binance en modo de solo lectura."""
@@ -220,7 +236,7 @@ def grid_ordenes_pendientes(sesion_id: str = Query(..., min_length=1, max_length
     try:
         if not sesion_id.strip():
             raise ValueError("Identificador inválido")
-        precio = obtener_precio_cerrado()
+        precio = obtener_precio_actual(simbolo="USDTCOP")
         rango = obtener_rango_grid_binance(
             simbolo="USDTCOP", intervalo="1h", limite=100
         )
@@ -308,7 +324,7 @@ def simular(solicitud: SimulacionRequest):
     try:
         _validar_saldos(solicitud)
         resultado = analizar_mercado(simbolo="USDTCOP", intervalo="1h", limite=100)
-        precio = obtener_precio_cerrado()
+        precio = obtener_precio_actual(simbolo="USDTCOP")
         decision = generar_decision(resultado["analisis"])
 
         # Consultas externas antes de abrir la transacción de persistencia.
