@@ -30,7 +30,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <div class="notice">Capital virtual. Los precios y velas proceden de datos públicos de Binance. No envía órdenes a Binance: las compras y ventas que aparecen aquí son simulaciones, no órdenes enviadas al mercado.</div>
 <section class="card"><h2>Sesión de prueba</h2>
 <div class="grid"><div><label>Saldo inicial COP</label><input id="cop" type="number" value="500000" min="0"></div><div><label>Valor inicial USDT en COP</label><input id="usdt" type="number" value="500000" min="0"></div><div style="grid-column:1/-1"><label>Identificador de sesión DEMO</label><input id="session" maxlength="80"></div></div>
-<div class="buttons"><button id="analyze" class="alt">Analizar mercado</button><button id="simulate">Simular estrategia</button><button id="grid" class="alt">Simular GRID</button><button id="refresh" class="alt">Actualizar panel</button></div><p id="status" class="muted">Conectando al mercado…</p></section>
+<div class="buttons"><button id="analyze" class="alt">Analizar mercado</button><button id="simulate">Simular estrategia</button><button id="grid" class="alt">Simular GRID</button><button id="refresh" class="alt">Actualizar panel</button></div><p id="status" class="muted">Conectando al mercado…</p><div class="card" style="margin-top:12px;background:#0b1424"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong>GRID automático DEMO</strong><p id="auto-state" class="muted">Preparando simulación automática…</p></div><button id="auto-toggle" class="alt" type="button">Pausar automático</button></div><p id="auto-last" class="muted">Evaluación cada 60 segundos mientras esta página permanezca abierta.</p></div></section>
 <div class="grid">
 <div class="card"><div class="label">USDTCOP · último precio</div><div id="price" class="kpi">—</div><div id="market-time" class="muted">Esperando datos</div></div>
 <div class="card"><div class="label">Régimen detectado</div><div id="regime" class="kpi">—</div><div id="action" class="muted">Sin análisis reciente</div></div>
@@ -57,6 +57,7 @@ const $=id=>document.getElementById(id), KEY="cop-grid-ai-demo-session-v1";
 const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
 let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="1h";
+let autoEnabled=true,autoTimer=null,runBusy=false,autoStarted=false;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
 const show=v=>$("result").textContent=JSON.stringify(v,null,2);
 async function get(url,opts){const r=await fetch(url,opts);const d=await r.json();if(!r.ok)throw Error(d.detail||"Error de servidor");return d;}
@@ -99,7 +100,8 @@ async function sessionState(){
  catch(e){$("session-state").textContent="No se pudo recuperar la sesión: "+e.message;}
 }
 async function run(path,body){
- ["analyze","simulate","grid","refresh"].forEach(x=>$(x).disabled=true);$("status").textContent="Ejecutando consulta DEMO…";
+ if(runBusy)return null;runBusy=true;
+ ["analyze","simulate","grid","refresh","auto-toggle"].forEach(x=>$(x).disabled=true);$("status").textContent="Ejecutando consulta DEMO…";
  try{const d=await get(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:undefined);show(d);
  const a=d.analisis||d.resultado?.analisis,dec=d.decision||d.resultado?.decision;
  if(a){lastAnalysis=a;$("regime").textContent=a.regimen||a.regimen_detectado||"Analizado";}
@@ -108,15 +110,38 @@ async function run(path,body){
  if(d.simulacion){$("last-result").textContent="Estado: "+(d.simulacion.estado||"registrado")+" · Operación: "+(d.simulacion.operacion||"ninguna");}
  if(d.rango_grid){const g=d.rango_grid,price=Number(d.precio_referencia),buy=Number(g.nivel_compra),sell=Number(g.nivel_venta);$("grid-price").textContent=money(price)+" COP";$("grid-lower").textContent=money(g.limite_inferior);$("grid-buy").textContent=money(buy);$("grid-sell").textContent=money(sell);$("grid-upper").textContent=money(g.limite_superior);$("grid-buy-distance").textContent=money(Math.abs(price-buy))+" COP";$("grid-sell-distance").textContent=money(Math.abs(sell-price))+" COP";$("grid-candles").textContent=String(g.velas_analizadas||"—");let reason="El precio está dentro del rango, pero no ha alcanzado ningún nivel de entrada.";if(price<Number(g.limite_inferior)||price>Number(g.limite_superior))reason="El precio está fuera del rango calculado; no se simula una operación.";else if(price>buy&&price<sell)reason="El precio está entre los niveles de compra y venta; se espera un movimiento hasta un nivel.";else if(price<=buy)reason="El precio alcanzó el nivel de compra. Si no hubo compra, revisa el saldo y el límite de protección COP.";else if(price>=sell)reason="El precio alcanzó el nivel de venta. Si no hubo venta, revisa el saldo USDT y el límite de protección COP.";$("grid-diagnostic").textContent="Rango actualizado · "+(g.intervalo||"1h")+" · "+(g.fuente||"Binance pública");$("grid-reason").textContent=reason;}
  $("status").textContent="Consulta completada · "+new Date().toLocaleTimeString("es-CO");
- }catch(e){$("status").textContent="No se completó: "+e.message;show({error:e.message});}
- finally{["analyze","simulate","grid","refresh"].forEach(x=>$(x).disabled=false);}
+ return d;
+ }catch(e){$("status").textContent="No se completó: "+e.message;show({error:e.message});return null;}
+ finally{runBusy=false;["analyze","simulate","grid","refresh","auto-toggle"].forEach(x=>$(x).disabled=false);}
 }
 function payload(){const cop=$("cop").value,usdt=$("usdt").value,id=$("session").value.trim();if(!cop||!usdt||!id||Number(cop)<0||Number(usdt)<0||(!Number(cop)&&!Number(usdt))){$("status").textContent="Revisa los saldos y la sesión.";return null;}localStorage.setItem(KEY,id);return {cop,usdt_valor_cop:usdt,sesion_id:id};}
 $("session").addEventListener("change",()=>{localStorage.setItem(KEY,$("session").value.trim());sessionState();});
 $("analyze").onclick=()=>run("/analisis");$("simulate").onclick=()=>{const p=payload();if(p)run("/simular",p);};$("grid").onclick=()=>{const p=payload();if(p)run("/simular/grid",p);};
 $("refresh").onclick=async()=>{await market();await book();await sessionState();};
 document.querySelectorAll("#timeframes button").forEach(b=>b.addEventListener("click",async()=>{marketInterval=b.dataset.interval;document.querySelectorAll("#timeframes button").forEach(x=>x.classList.toggle("alt",x!==b));await market();}));
-market().then(sessionState);book();setInterval(market,30000);setInterval(book,10000);
+async function automaticTick(){
+ if(!autoEnabled||document.hidden||runBusy)return;
+ const p=payload();
+ if(!p){$("auto-state").textContent="Automático pausado: revisa los saldos o el identificador de sesión.";return;}
+ $("auto-state").textContent="Activo · evaluando el mercado y la estrategia GRID DEMO…";
+ const result=await run("/simular/grid",p);
+ if(result===null)return;
+ $("auto-last").textContent="Última evaluación: "+new Date().toLocaleTimeString("es-CO")+" · "+(result&&result.simulacion?("Resultado: "+(result.simulacion.estado||result.simulacion.operacion||"registrado")):"consulta completada");
+ if(autoEnabled)$("auto-state").textContent="Activo · próxima evaluación en 60 segundos.";
+}
+function startAutomatic(){
+ if(autoTimer)clearInterval(autoTimer);
+ autoEnabled=true;$("auto-toggle").textContent="Pausar automático";$("auto-state").textContent="Activo · evaluación cada 60 segundos.";
+ if(!autoStarted){autoStarted=true;automaticTick();}
+ autoTimer=setInterval(automaticTick,60000);
+}
+function stopAutomatic(){
+ autoEnabled=false;if(autoTimer){clearInterval(autoTimer);autoTimer=null;}
+ $("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado · no se ejecutarán nuevas simulaciones.";
+}
+$("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
+market().then(async()=>{await sessionState();startAutomatic();});book();setInterval(market,30000);setInterval(book,10000);
 })();
 </script></body></html>
 """
