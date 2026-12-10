@@ -30,7 +30,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <div class="notice">Capital virtual. Los precios y velas proceden de datos públicos de Binance. No envía órdenes a Binance: las compras y ventas que aparecen aquí son simulaciones, no órdenes enviadas al mercado.</div>
 <section class="card"><h2>Sesión de prueba</h2>
 <div class="grid"><div><label>Saldo inicial COP</label><input id="cop" type="number" value="500000" min="0"></div><div><label>Valor inicial USDT en COP</label><input id="usdt" type="number" value="500000" min="0"></div><div style="grid-column:1/-1"><label>Identificador de sesión DEMO</label><input id="session" maxlength="80"></div></div>
-<div class="buttons"><button id="analyze" class="alt">Analizar mercado</button><button id="simulate">Simular estrategia</button><button id="grid" class="alt">Simular GRID</button><button id="refresh" class="alt">Actualizar panel</button></div><p id="status" class="muted">Conectando al mercado…</p><div class="card" style="margin-top:12px;background:#0b1424"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong>GRID automático DEMO</strong><p id="auto-state" class="muted">Preparando simulación automática…</p></div><button id="auto-toggle" class="alt" type="button">Pausar automático</button></div><p id="auto-last" class="muted">Evaluación cada 5 segundos mientras esta página permanezca abierta.</p></div></section>
+<div class="buttons"><button id="analyze" class="alt">Analizar mercado</button><button id="simulate">Simular estrategia</button><button id="grid" class="alt">Simular GRID</button><button id="refresh" class="alt">Actualizar panel</button></div><p id="status" class="muted">Conectando al mercado…</p><div class="card" style="margin-top:12px;background:#0b1424"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong>Estrategia adaptativa automática DEMO</strong><p id="auto-state" class="muted">Preparando simulación automática…</p></div><button id="auto-toggle" class="alt" type="button">Pausar automático</button></div><p id="auto-last" class="muted">Evalúa el régimen y selecciona la estrategia cada 5 segundos mientras esta página permanezca abierta.</p></div></section>
 <div class="grid">
 <div class="card"><div class="label">USDTCOP · último precio</div><div id="price" class="kpi">—</div><div id="market-time" class="muted">Esperando datos</div></div>
 <div class="card"><div class="label">Régimen detectado</div><div id="regime" class="kpi">—</div><div id="action" class="muted">Sin análisis reciente</div></div>
@@ -143,8 +143,8 @@ async function automaticTick(){
  if(!autoEnabled||document.hidden||runBusy)return;
  const p=payload();
  if(!p){$("auto-state").textContent="Automático pausado: revisa los saldos o el identificador de sesión.";return;}
- $("auto-state").textContent="Activo · evaluando el mercado y la estrategia GRID DEMO…";
- const result=await run("/simular/grid",p);
+ $("auto-state").textContent="Activo · detectando el régimen y ejecutando la estrategia adaptativa DEMO…";
+ const result=await run("/simular",p);
  if(result===null)return;
  $("auto-last").textContent="Última evaluación: "+new Date().toLocaleTimeString("es-CO")+" · "+(result&&result.simulacion?("Resultado: "+(result.simulacion.estado||result.simulacion.operacion||"registrado")):"consulta completada");
  await market();
@@ -152,7 +152,7 @@ async function automaticTick(){
 }
 function startAutomatic(){
  if(autoTimer)clearInterval(autoTimer);
- autoEnabled=true;$("auto-toggle").textContent="Pausar automático";$("auto-state").textContent="Activo · evaluación cada 5 segundos.";
+ autoEnabled=true;$("auto-toggle").textContent="Pausar automático";$("auto-state").textContent="Activo · análisis de régimen y estrategia adaptativa cada 5 segundos.";
  if(!autoStarted){autoStarted=true;automaticTick();}
  autoTimer=setInterval(automaticTick,5000);
 }
