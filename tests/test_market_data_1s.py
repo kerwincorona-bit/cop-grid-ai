@@ -41,3 +41,15 @@ def test_rechaza_operaciones_agregadas_invalidas():
     with patch("app.market_data._consultar", return_value=[{"a": 1, "p": "0", "q": "2", "T": 1}]):
         with pytest.raises(RuntimeError):
             obtener_velas_un_segundo(segundos=60)
+
+
+
+def test_rechaza_ventana_si_binance_alcanza_el_limite_de_1000_operaciones():
+    import pytest
+    trades = [
+        {"a": i, "p": "4000", "q": "1", "T": 0}
+        for i in range(1000)
+    ]
+    with patch("app.market_data._consultar", return_value=trades):
+        with pytest.raises(RuntimeError, match="demasiadas operaciones"):
+            obtener_velas_un_segundo(segundos=60)
