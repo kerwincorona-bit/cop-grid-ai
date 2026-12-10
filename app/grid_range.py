@@ -110,17 +110,22 @@ def calcular_rango_grid(velas, ahora_ms, niveles=NIVELES_GRID):
         limite_superior - limite_inferior
     ) / Decimal(niveles)
 
-    nivel_compra = limite_inferior + separacion
-    nivel_venta = limite_superior - separacion
-
-    if nivel_compra >= nivel_venta:
-        raise ValueError("Los niveles GRID no son validos")
+    niveles = [limite_inferior + separacion * Decimal(i) for i in range(1, niveles)]
+    punto_medio = (limite_inferior + limite_superior) / Decimal("2")
+    niveles_compra = [nivel for nivel in niveles if nivel < punto_medio]
+    niveles_venta = [nivel for nivel in niveles if nivel > punto_medio]
+    if not niveles_compra or not niveles_venta:
+        raise ValueError("El rango no permite niveles de compra y venta")
+    nivel_compra = niveles_compra[-1]
+    nivel_venta = niveles_venta[0]
 
     return {
         "limite_inferior": limite_inferior,
         "limite_superior": limite_superior,
         "nivel_compra": nivel_compra,
         "nivel_venta": nivel_venta,
+        "niveles_compra": niveles_compra,
+        "niveles_venta": niveles_venta,
         "separacion": separacion,
         "velas_analizadas": len(velas_cerradas),
         "modo": "DEMO",
