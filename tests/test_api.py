@@ -212,6 +212,7 @@ def test_panel_demo_disponible():
 
 def test_simular_transicion_ejecuta_grid_solo_con_rango_valido(monkeypatch):
     preparar_sesion(monkeypatch)
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
     monkeypatch.setattr(
         main,
         "analizar_mercado",
