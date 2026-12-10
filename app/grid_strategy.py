@@ -67,6 +67,8 @@ def ejecutar_grid_demo(
     limite_superior,
     nivel_compra,
     nivel_venta,
+    niveles_compra=None,
+    niveles_venta=None,
 ):
     """Ejecuta como maximo una operacion GRID simulada."""
 
@@ -95,6 +97,33 @@ def ejecutar_grid_demo(
         raise ValueError("Niveles GRID invalidos")
 
     estado_grid = _validar_estado_grid(portafolio)
+    usar_niveles = niveles_compra is not None or niveles_venta is not None
+    if usar_niveles:
+        compras = [_decimal(v, "Nivel de compra") for v in (niveles_compra or [])]
+        ventas = [_decimal(v, "Nivel de venta") for v in (niveles_venta or [])]
+        if (not compras or not ventas or
+            any(not inferior < v < (inferior + superior) / 2 for v in compras) or
+            any(not (inferior + superior) / 2 < v < superior for v in ventas) or
+            compras != sorted(set(compras)) or ventas != sorted(set(ventas))):
+            raise ValueError("La escalera de niveles GRID es inválida")
+        estado_niveles = portafolio.get("grid_niveles_estado", {})
+        if not isinstance(estado_niveles, dict) or any(not isinstance(v, bool) for v in estado_niveles.values()):
+            raise ValueError("Estado de niveles GRID inválido")
+        paso = (superior - inferior) / Decimal(max(len(compras) + len(ventas), 1))
+        distancia_rearme_nivel = paso * Decimal("0.25")
+        for nivel in compras:
+            clave = f"C:{nivel}"
+            if estado_niveles.get(clave, False) and precio >= nivel + distancia_rearme_nivel:
+                estado_niveles[clave] = False
+        for nivel in ventas:
+            clave = f"V:{nivel}"
+            if estado_niveles.get(clave, False) and precio <= nivel - distancia_rearme_nivel:
+                estado_niveles[clave] = False
+        portafolio["grid_niveles_estado"] = estado_niveles
+        compra = compras[-1]
+        venta = ventas[0]
+    else:
+        estado_niveles = {}
 
     # Rearmar solo tras alejarse al menos el 25% de la distancia entre
     # niveles. Evita que una oscilacion de 1 COP reactive la misma orden.
@@ -133,9 +162,17 @@ def ejecutar_grid_demo(
     operacion = "NINGUNA"
     resultado_estado = "SIN_NIVEL_ACTIVADO"
 
+    nivel_compra_activo = (
+        max((n for n in compras if precio <= n and not estado_niveles.get(f"C:{n}", False)), default=None)
+        if usar_niveles else (compra if not estado_grid["compra_bloqueada"] and precio <= compra else None)
+    )
+    nivel_venta_activo = (
+        min((n for n in ventas if precio >= n and not estado_niveles.get(f"V:{n}", False)), default=None)
+        if usar_niveles else (venta if not estado_grid["venta_bloqueada"] and precio >= venta else None)
+    )
+
     if (
-        precio <= compra
-        and not estado_grid["compra_bloqueada"]
+        nivel_compra_activo is not None
         and porcentaje_cop > MINIMO_COP
     ):
         margen = valoracion["cop"] - MINIMO_COP * total
@@ -156,13 +193,15 @@ def ejecutar_grid_demo(
                 COMISION_GRID,
             )
 
-            estado_grid["compra_bloqueada"] = True
+            if usar_niveles:
+                estado_niveles[f"C:{nivel_compra_activo}"] = True
+            else:
+                estado_grid["compra_bloqueada"] = True
             operacion = "COMPRA_USDT_GRID_DEMO"
             resultado_estado = "COMPRA_SIMULADA"
 
     elif (
-        precio >= venta
-        and not estado_grid["venta_bloqueada"]
+        nivel_venta_activo is not None
         and porcentaje_cop < MAXIMO_COP
     ):
         margen = MAXIMO_COP * total - valoracion["cop"]
@@ -188,11 +227,16 @@ def ejecutar_grid_demo(
                 COMISION_GRID,
             )
 
-            estado_grid["venta_bloqueada"] = True
+            if usar_niveles:
+                estado_niveles[f"V:{nivel_venta_activo}"] = True
+            else:
+                estado_grid["venta_bloqueada"] = True
             operacion = "VENTA_USDT_GRID_DEMO"
             resultado_estado = "VENTA_SIMULADA"
 
     portafolio["grid_estado"] = estado_grid
+    if usar_niveles:
+        portafolio["grid_niveles_estado"] = estado_niveles
 
     resultado = valorar_portafolio(portafolio, precio)
     total_final = resultado["valor_total_cop"]
