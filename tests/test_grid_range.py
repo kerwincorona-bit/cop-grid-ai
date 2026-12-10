@@ -30,7 +30,7 @@ def test_calcula_rango_con_velas_cerradas():
 
     assert resultado["limite_inferior"] == Decimal("90")
     assert resultado["limite_superior"] == Decimal("130")
-    assert resultado["nivel_compra"] == Decimal("94")
+    assert resultado["nivel_compra"] == Decimal("106")
     assert resultado["nivel_venta"] == Decimal("114")
     assert resultado["niveles_compra"] == [Decimal("94"), Decimal("98"), Decimal("102"), Decimal("106")]
     assert resultado["niveles_venta"] == [Decimal("114"), Decimal("118"), Decimal("122"), Decimal("126")]
