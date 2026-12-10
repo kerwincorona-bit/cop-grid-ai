@@ -102,6 +102,24 @@ function drawPortfolio(p,price){
  const rows=(p.historial||[]).slice().reverse();
  $("orders").innerHTML=rows.length?rows.map(o=>'<tr><td>'+(o.fecha_utc||"—")+'</td><td>'+(o.regimen||"—")+'</td><td class="good">'+(o.tipo||"OPERACIÓN")+'</td><td>'+money(o.precio)+'</td><td>'+money(o.cop_utilizados||o.cop_recibidos||0)+'</td><td>'+money(o.usdt_recibidos||o.usdt_utilizados||0)+'</td><td>'+String(Number(o.comision||0)*100)+'%</td></tr>').join(""):'<tr><td colspan="7">No hay operaciones ejecutadas todavía. Una decisión ESPERAR o SIN_NIVEL_ACTIVADO es válida y no crea una orden.</td></tr>';
 }
+async function refreshAnalysis(){
+ try{
+  const d=await get("/analisis");
+  const a=d.analisis||d.resultado?.analisis;
+  const dec=d.decision||d.resultado?.decision;
+  if(a){
+   lastAnalysis=a;
+   $("regime").textContent=a.regimen||a.regimen_detectado||"Sin clasificar";
+   $("action").textContent=(dec?.accion||"Análisis actualizado")+(dec?.explicacion?" · "+dec.explicacion:"");
+   $("action").dataset.updatedAt=new Date().toISOString();
+  }else{
+   $("regime").textContent="Sin datos";
+   $("action").textContent="La API respondió sin datos de análisis.";
+  }
+ }catch(e){
+  $("action").textContent="No se pudo actualizar el análisis: "+e.message;
+ }
+}
 async function market(){
  if(marketBusy)return;
  marketBusy=true;
@@ -212,7 +230,7 @@ function stopAutomatic(){
 $("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
 
-backgroundStatus();setInterval(backgroundStatus,5000);
+backgroundStatus();setInterval(backgroundStatus,5000);\nrefreshAnalysis();setInterval(refreshAnalysis,30000);
 market().then(async()=>{await sessionState();if(!backgroundConfigured){$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO.";}});
 book();
 marketTimer=setInterval(market,5000);
