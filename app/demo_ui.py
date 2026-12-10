@@ -58,6 +58,22 @@ const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4x
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
 let marketChart=null,candleSeries=null,marketPriceLine=null,pendingPriceLines=[],marketHasInitialData=false,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="5s";
 let autoEnabled=false,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false,marketBusy=false,bookBusy=false;
+let backgroundConfigured=false;
+async function backgroundStatus(){
+ try{
+  const d=await get("/background/status");
+  backgroundConfigured=!!d.configurado;
+  if(!backgroundConfigured)return;
+  if(d.existe){
+   const price=Number(($("price").textContent||"").replace(/[^0-9,.-]/g,"").replace(/\\./g,"").replace(",", "."))||0;
+   drawPortfolio(d.portafolio,price);
+   if(!autoEnabled)$("auto-state").textContent="Sesión DEMO del servidor configurada. La simulación se ejecuta fuera del navegador cuando el trabajador está desplegado.";
+   $("auto-last").textContent="Historial del servidor: "+(d.historial_total||0)+" operaciones · Persistencia: "+(d.persistencia||"pendiente")+".";
+  }else if(!autoEnabled){
+   $("auto-state").textContent="Trabajador del servidor configurado; esperando su primer ciclo DEMO.";
+  }
+ }catch(e){backgroundConfigured=false;}
+}
 let pendingOrders=[],pendingFetchedAt=0;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
 const show=()=>{};
@@ -94,7 +110,7 @@ async function market(){
   // El cálculo de niveles GRID consulta velas horarias: actualizarlo cada
   // actualizar cada 5 segundos sería innecesario y aumentaría la carga sobre Binance.
   if(Date.now()-pendingFetchedAt>=5000){
-   const pending=await get("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim()));
+   const pending=await get(backgroundConfigured?"/background/pending":("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim())));
    pendingOrders=pending.ordenes_pendientes||[];
    pendingFetchedAt=Date.now();
   }
@@ -181,7 +197,8 @@ function stopAutomatic(){
 $("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
 
-market().then(async()=>{await sessionState();$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO.";});
+backgroundStatus();setInterval(backgroundStatus,5000);
+market().then(async()=>{await sessionState();if(!backgroundConfigured){$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO.";}});
 book();
 marketTimer=setInterval(market,5000);
 setInterval(book,10000);
