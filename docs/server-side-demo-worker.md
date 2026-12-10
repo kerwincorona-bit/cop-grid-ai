@@ -6,6 +6,7 @@ Este proceso ejecuta la estrategia DEMO en el servidor cada cinco segundos, sin 
 
 - Solo llama al endpoint autenticado `/background/tick`.
 - El servidor valida un token compartido y un identificador UUID v4 de sesión.
+- Los endpoints `/background/status` (saldo e historial) y `/background/pending` exigen el mismo token; sin él solo se informa si el trabajador está configurado, sin revelar datos de cartera.
 - Cada respuesta debe confirmar `modo=DEMO` y `operaciones_reales=false`; de lo contrario el proceso se detiene.
 - No utiliza claves privadas de Binance ni endpoints de órdenes.
 - El trabajador no se debe desplegar hasta haber realizado y verificado un respaldo de PostgreSQL.
@@ -39,8 +40,9 @@ El servicio web debe conservar `DATABASE_URL` y las variables DEMO indicadas arr
 
 ## Supervisión
 
-- El panel consulta `/background/status` y muestra el último ciclo confirmado.
-- `/background/pending` devuelve los niveles pendientes de la sesión automática.
+- El panel consulta `/background/status` y muestra el último ciclo confirmado. Si el trabajador está configurado, pega el valor de `DEMO_WORKER_TOKEN` en el campo de contraseña del panel para autorizar la lectura.
+- `/background/pending` devuelve los niveles pendientes de la sesión automática únicamente con el token válido.
+- El panel no guarda el token en `localStorage`; se conserva solo en el campo mientras la página está abierta.
 - Los logs del Background Worker deben mostrar ciclos DEMO completados cada cinco segundos.
 - Si el trabajador deja de enviar ciclos durante 15 segundos, el panel deja de mostrarlo como activo.
 

@@ -29,7 +29,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <header><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><h1>COP GRID AI</h1><p>Mercado · estrategia adaptativa · simulador</p></div><span class="pill">● SOLO DEMO · SIN ÓRDENES REALES</span></div></header>
 <div class="notice">Capital virtual. Los precios y velas proceden de datos públicos de Binance. No envía órdenes a Binance: las compras y ventas que aparecen aquí son simulaciones, no órdenes enviadas al mercado.</div>
 <section class="card"><h2>Sesión de prueba</h2>
-<div class="grid"><div><label>Saldo inicial COP</label><input id="cop" type="number" value="500000" min="0"></div><div><label>Valor inicial USDT en COP</label><input id="usdt" type="number" value="500000" min="0"></div><div style="grid-column:1/-1"><label>Identificador de sesión DEMO</label><input id="session" maxlength="80"></div></div>
+<div class="grid"><div><label>Saldo inicial COP</label><input id="cop" type="number" value="500000" min="0"></div><div><label>Valor inicial USDT en COP</label><input id="usdt" type="number" value="500000" min="0"></div><div style="grid-column:1/-1"><label>Identificador de sesión DEMO</label><input id="session" maxlength="80"></div><div style="grid-column:1/-1"><label>Token de acceso del trabajador (solo si está configurado)</label><input id="worker-token" type="password" autocomplete="off" placeholder="Pega aquí el token configurado en Render"></div></div>
 <div class="buttons"><button id="analyze" class="alt">Analizar mercado</button><button id="simulate">Simular estrategia</button><button id="grid" class="alt">Simular GRID</button><button id="refresh" class="alt">Actualizar panel</button></div><p id="status" class="muted">Conectando al mercado…</p><div class="card" style="margin-top:12px;background:#0b1424"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong>Estrategia adaptativa automática DEMO</strong><p id="auto-state" class="muted">Preparando simulación automática…</p></div><button id="auto-toggle" class="alt" type="button">Pausar automático</button></div><p id="auto-last" class="muted">Evalúa el régimen y selecciona la estrategia cada 5 segundos mientras esta página permanezca abierta.</p></div></section>
 <div class="grid">
 <div class="card"><div class="label">USDTCOP · último precio</div><div id="price" class="kpi">—</div><div id="market-time" class="muted">Esperando datos</div></div>
@@ -61,7 +61,8 @@ let autoEnabled=false,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=
 let backgroundConfigured=false;
 async function backgroundStatus(){
  try{
-  const d=await get("/background/status");
+  const token=$("worker-token").value.trim();
+  const d=await get("/background/status",token?{headers:{Authorization:"Bearer "+token}}:undefined);
   backgroundConfigured=!!d.configurado;
   if(!backgroundConfigured)return;
   $("auto-toggle").disabled=true;
@@ -69,6 +70,11 @@ async function backgroundStatus(){
   $("simulate").disabled=true;
   $("grid").disabled=true;
   $("session").disabled=true;
+  if(!d.autorizado){
+   $("session-state").textContent="Trabajador configurado. Introduce el token de acceso para consultar el saldo, historial y niveles pendientes.";
+   $("auto-state").textContent="El trabajador está protegido; falta autenticar el panel.";
+   return;
+  }
   $("session-state").textContent="Sesión automática gestionada por el servidor · "+(d.persistencia||"persistencia pendiente")+".";
   if(d.existe){
    const price=Number(($("price").textContent||"").replace(/[^0-9,.-]/g,"").replace(/\./g,"").replace(",", "."))||0;
@@ -118,7 +124,8 @@ async function market(){
   // El cálculo de niveles GRID consulta velas horarias: actualizarlo cada
   // actualizar cada 5 segundos sería innecesario y aumentaría la carga sobre Binance.
   if(Date.now()-pendingFetchedAt>=5000){
-   const pending=await get(backgroundConfigured?"/background/pending":("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim())));
+   const token=$("worker-token").value.trim();
+   const pending=await get(backgroundConfigured?"/background/pending":("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim())),backgroundConfigured&&token?{headers:{Authorization:"Bearer "+token}}:undefined);
    pendingOrders=pending.ordenes_pendientes||[];
    pendingFetchedAt=Date.now();
   }
