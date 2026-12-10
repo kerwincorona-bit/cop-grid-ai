@@ -1,0 +1,37 @@
+name: COP GRID AI - Ciclo DEMO gratuito
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cop-grid-ai-demo-cycle
+  cancel-in-progress: false
+
+jobs:
+  demo-cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ejecutar un ciclo DEMO
+        env:
+          DEMO_API_URL: ${{ secrets.DEMO_API_URL }}
+          DEMO_WORKER_TOKEN: ${{ secrets.DEMO_WORKER_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${DEMO_API_URL:-}" ] || [ -z "${DEMO_WORKER_TOKEN:-}" ]; then
+            echo "Faltan los secretos DEMO_API_URL o DEMO_WORKER_TOKEN."
+            exit 1
+          fi
+          case "$DEMO_API_URL" in
+            https://*) ;;
+            *) echo "DEMO_API_URL debe comenzar por https://"; exit 1 ;;
+          esac
+          curl --fail --silent --show-error --max-time 120 \
+            -X POST "${DEMO_API_URL%/}/background/tick" \
+            -H "Authorization: Bearer $DEMO_WORKER_TOKEN" \
+            -H "Accept: application/json"
