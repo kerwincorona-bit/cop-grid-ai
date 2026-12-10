@@ -93,6 +93,7 @@ def ejecutar_grid_demo(
     slippage = _decimal(slippage, "Deslizamiento")
     if precio <= 0 or not Decimal("0") <= slippage < Decimal("0.05"):
         raise ValueError("Precio o deslizamiento fuera de rango")
+    aplicar_filtros = reglas_simbolo is not None
     reglas = reglas_simbolo or {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")}
     if not isinstance(reglas, dict):
         raise ValueError("Filtros del símbolo inválidos")
@@ -200,7 +201,7 @@ def ejecutar_grid_demo(
             gasto_maximo,
         )
 
-        if cantidad_cop > 0:
+        if cantidad_cop > 0 and aplicar_filtros:
             cantidad_bruta = (cantidad_cop / precio_compra / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
             notional_compra = cantidad_bruta * precio_compra
             if cantidad_bruta < min_qty or notional_compra < min_notional:
@@ -233,7 +234,7 @@ def ejecutar_grid_demo(
             cantidad_usdt_maxima,
         )
 
-        if cantidad_usdt > 0:
+        if cantidad_usdt > 0 and aplicar_filtros:
             cantidad_usdt = (cantidad_usdt / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
             if cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional:
                 cantidad_usdt = Decimal("0")
