@@ -30,7 +30,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <div class="notice">Capital virtual. Los precios y velas proceden de datos públicos de Binance. No envía órdenes a Binance: las compras y ventas que aparecen aquí son simulaciones, no órdenes enviadas al mercado.</div>
 <section class="card"><h2>Sesión de prueba</h2>
 <div class="grid"><div><label>Saldo inicial COP</label><input id="cop" type="number" value="500000" min="0"></div><div><label>Valor inicial USDT en COP</label><input id="usdt" type="number" value="500000" min="0"></div><div style="grid-column:1/-1"><label>Identificador de sesión DEMO</label><input id="session" maxlength="80"></div></div>
-<div class="buttons"><button id="analyze" class="alt">Analizar mercado</button><button id="simulate">Simular estrategia</button><button id="grid" class="alt">Simular GRID</button><button id="refresh" class="alt">Actualizar panel</button></div><p id="status" class="muted">Conectando al mercado…</p><div class="card" style="margin-top:12px;background:#0b1424"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong>Estrategia adaptativa automática DEMO</strong><p id="auto-state" class="muted">Preparando simulación automática…</p></div><button id="auto-toggle" class="alt" type="button">Pausar automático</button></div><p id="auto-last" class="muted">Evalúa el régimen y selecciona la estrategia cada 5 segundos mientras esta página permanezca abierta.</p></div></section>
+<div class="buttons"><button id="analyze" class="alt">Analizar mercado</button><button id="simulate">Simular estrategia</button><button id="grid" class="alt">Simular GRID</button><button id="refresh" class="alt">Actualizar panel</button></div><p id="status" class="muted">Conectando al mercado…</p><div class="card" style="margin-top:12px;background:#0b1424"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong>Estrategia adaptativa automática DEMO</strong><p id="auto-state" class="muted">Preparando simulación automática…</p></div><button id="auto-toggle" class="alt" type="button">Pausar automático</button></div><p id="auto-last" class="muted">Evalúa el régimen y selecciona la estrategia cada segundo mientras esta página permanezca abierta.</p></div></section>
 <div class="grid">
 <div class="card"><div class="label">USDTCOP · último precio</div><div id="price" class="kpi">—</div><div id="market-time" class="muted">Esperando datos</div></div>
 <div class="card"><div class="label">Régimen detectado</div><div id="regime" class="kpi">—</div><div id="action" class="muted">Sin análisis reciente</div></div>
@@ -39,7 +39,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 </div>
 <div class="layout">
 <div>
-<section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Mercado USDTCOP</h2><span class="pill">DATOS PÚBLICOS</span></div><p class="muted">Selecciona el marco temporal. Las velas y las órdenes pendientes se actualizan después de cada evaluación DEMO.</p><div class="buttons" id="timeframes"><button class="alt" data-interval="1m">1m</button><button class="alt" data-interval="5m">5m</button><button class="alt" data-interval="15m">15m</button><button data-interval="1h">1h</button><button class="alt" data-interval="4h">4h</button><button class="alt" data-interval="1d">1D</button></div><div class="grid" style="margin-top:10px"><div><div class="label">Máximo del periodo</div><strong id="market-high">—</strong></div><div><div class="label">Mínimo del periodo</div><strong id="market-low">—</strong></div><div><div class="label">Volumen base</div><strong id="market-volume">—</strong></div><div><div class="label">Velas visibles</div><strong id="market-count">—</strong></div></div><div class="chartbox" id="marketChart" style="margin-top:12px"></div></section>
+<section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Mercado USDTCOP</h2><span class="pill">DATOS PÚBLICOS</span></div><p class="muted">Selecciona el marco temporal. Las velas y las órdenes pendientes se actualizan después de cada evaluación DEMO.</p><div class="buttons" id="timeframes"><button class="alt" data-interval="1s">1s</button><button class="alt" data-interval="1m">1m</button><button class="alt" data-interval="5m">5m</button><button class="alt" data-interval="15m">15m</button><button data-interval="1h">1h</button><button class="alt" data-interval="4h">4h</button><button class="alt" data-interval="1d">1D</button></div><div class="grid" style="margin-top:10px"><div><div class="label">Máximo del periodo</div><strong id="market-high">—</strong></div><div><div class="label">Mínimo del periodo</div><strong id="market-low">—</strong></div><div><div class="label">Volumen base</div><strong id="market-volume">—</strong></div><div><div class="label">Velas visibles</div><strong id="market-count">—</strong></div></div><div class="chartbox" id="marketChart" style="margin-top:12px"></div></section>
 <section class="card"><h2>Libro de órdenes USDTCOP</h2><p class="muted">Profundidad pública de Binance · solo lectura · no son órdenes de COP GRID AI</p><div class="grid"><div><h3 class="good">Compras (BID)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="bids"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div><div><h3 class="bad">Ventas (ASK)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="asks"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div></div><p id="book-time" class="muted">Esperando profundidad…</p></section>
 <section class="card"><h2>Historial de operaciones simuladas</h2><div class="scroll"><table><thead><tr><th>Tipo</th><th>Precio</th><th>COP utilizados</th><th>USDT</th><th>Comisión</th></tr></thead><tbody id="orders"><tr><td colspan="5">Todavía no hay operaciones registradas.</td></tr></tbody></table></div></section>
 </div>
@@ -57,7 +57,7 @@ const $=id=>document.getElementById(id), KEY="cop-grid-ai-demo-session-v1";
 const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
 let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="1h";
-let autoEnabled=true,autoTimer=null,runBusy=false,autoStarted=false;
+let autoEnabled=true,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
 const show=()=>{};
 async function get(url,opts){const r=await fetch(url,opts);const d=await r.json();if(!r.ok)throw Error(d.detail||"Error de servidor");return d;}
@@ -72,11 +72,11 @@ function drawPortfolio(p,price){
  $("orders").innerHTML=rows.length?rows.map(o=>'<tr><td class="good">'+(o.tipo||"OPERACIÓN")+'</td><td>'+money(o.precio)+'</td><td>'+money(o.cop_utilizados||o.cop_recibidos||0)+'</td><td>'+money(o.usdt_recibidos||o.usdt_utilizados||0)+'</td><td>'+String(Number(o.comision||0)*100)+'%</td></tr>').join(""):'<tr><td colspan="5">No hay operaciones ejecutadas todavía. Una decisión ESPERAR o SIN_NIVEL_ACTIVADO es válida y no crea una orden.</td></tr>';
 }
 async function market(){
- try{const d=await get("/mercado/grafica?intervalo="+encodeURIComponent(marketInterval));$("price").textContent=money(d.precio_actual)+" COP";$("market-time").textContent="Datos públicos · "+marketInterval+" · "+new Date().toLocaleTimeString("es-CO");
+ try{const d=marketInterval==="1s"?await get("/mercado/velas/1s?segundos=60"):await get("/mercado/grafica?intervalo="+encodeURIComponent(marketInterval));$("price").textContent=money(d.precio_actual)+" COP";$("market-time").textContent="Datos públicos · "+marketInterval+" · "+new Date().toLocaleTimeString("es-CO");
  const highs=d.velas.map(x=>Number(x.high)),lows=d.velas.map(x=>Number(x.low));$("market-high").textContent=money(Math.max(...highs));$("market-low").textContent=money(Math.min(...lows));$("market-volume").textContent=money(d.velas.reduce((s,x)=>s+Number(x.volume||0),0));$("market-count").textContent=String(d.velas.length);
  const labels=d.velas.map(x=>new Date(x.open_time).toLocaleString("es-CO",{day:"2-digit",hour:"2-digit",minute:"2-digit"}));
  if(marketChart)marketChart.remove();
- marketChart=LightweightCharts.createChart($("marketChart"),{autoSize:true,height:440,layout:{background:{color:"#111c30"},textColor:"#9caec7"},grid:{vertLines:{color:"#26364f"},horzLines:{color:"#26364f"}},rightPriceScale:{borderColor:"#34445d"},timeScale:{borderColor:"#34445d",timeVisible:true,secondsVisible:false},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:true,handleScale:true});
+ marketChart=LightweightCharts.createChart($("marketChart"),{autoSize:true,height:440,layout:{background:{color:"#111c30"},textColor:"#9caec7"},grid:{vertLines:{color:"#26364f"},horzLines:{color:"#26364f"}},rightPriceScale:{borderColor:"#34445d"},timeScale:{borderColor:"#34445d",timeVisible:true,secondsVisible:marketInterval==="1s"},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:true,handleScale:true});
  const candleSeries=marketChart.addCandlestickSeries({upColor:"#16a34a",downColor:"#ef4444",borderUpColor:"#16a34a",borderDownColor:"#ef4444",wickUpColor:"#16a34a",wickDownColor:"#ef4444",priceFormat:{type:"price",precision:0,minMove:1}});
  candleSeries.setData(d.velas.map(x=>({time:Math.floor(Number(x.open_time)/1000),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)})));
  candleSeries.createPriceLine({price:Number(d.precio_actual),color:"#facc15",lineWidth:1,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title:"Actual"});
@@ -138,7 +138,7 @@ function payload(){const cop=$("cop").value,usdt=$("usdt").value,id=$("session")
 $("session").addEventListener("change",()=>{localStorage.setItem(KEY,$("session").value.trim());sessionState();});
 $("analyze").onclick=()=>run("/analisis");$("simulate").onclick=()=>{const p=payload();if(p)run("/simular",p);};$("grid").onclick=()=>{const p=payload();if(p)run("/simular/grid",p);};
 $("refresh").onclick=async()=>{await market();await book();await sessionState();};
-document.querySelectorAll("#timeframes button").forEach(b=>b.addEventListener("click",async()=>{marketInterval=b.dataset.interval;document.querySelectorAll("#timeframes button").forEach(x=>x.classList.toggle("alt",x!==b));await market();}));
+document.querySelectorAll("#timeframes button").forEach(b=>b.addEventListener("click",async()=>{marketInterval=b.dataset.interval;document.querySelectorAll("#timeframes button").forEach(x=>x.classList.toggle("alt",x!==b));if(marketTimer)clearInterval(marketTimer);marketTimer=setInterval(market,marketInterval==="1s"?1000:30000);await market();}));
 async function automaticTick(){
  if(!autoEnabled||document.hidden||runBusy)return;
  const p=payload();
@@ -152,9 +152,9 @@ async function automaticTick(){
 }
 function startAutomatic(){
  if(autoTimer)clearInterval(autoTimer);
- autoEnabled=true;$("auto-toggle").textContent="Pausar automático";$("auto-state").textContent="Activo · análisis de régimen y estrategia adaptativa cada 5 segundos.";
+ autoEnabled=true;$("auto-toggle").textContent="Pausar automático";$("auto-state").textContent="Activo · análisis de régimen y estrategia adaptativa cada segundo.";
  if(!autoStarted){autoStarted=true;automaticTick();}
- autoTimer=setInterval(automaticTick,5000);
+ autoTimer=setInterval(automaticTick,1000);
 }
 function stopAutomatic(){
  autoEnabled=false;if(autoTimer){clearInterval(autoTimer);autoTimer=null;}
@@ -181,7 +181,7 @@ market().then(async()=>{await sessionState();startAutomatic();});
 updateRegime();
 book();
 setInterval(updateRegime,5000);
-setInterval(market,30000);
+marketTimer=setInterval(market,30000);
 setInterval(book,10000);
 })();
 </script></body></html>
