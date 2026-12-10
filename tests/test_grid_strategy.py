@@ -496,3 +496,35 @@ def test_rearma_compra_despues_de_distancia_suficiente():
     resultado = ejecutar_grid_demo(portafolio, 3900, 3800, 4200, 3900, 4100)
     assert resultado["operacion"] == "COMPRA_USDT_GRID_DEMO"
     assert len(portafolio["historial"]) == 2
+
+
+def test_ejecuta_niveles_grid_independientes():
+    portafolio = crear_portafolio(500000, 125)
+    kwargs = dict(
+        limite_inferior=3800, limite_superior=4200,
+        nivel_compra=3900, nivel_venta=4100,
+        niveles_compra=[Decimal("3900"), Decimal("3950")],
+        niveles_venta=[Decimal("4050"), Decimal("4100")],
+    )
+    primera = ejecutar_grid_demo(portafolio, precio=3950, **kwargs)
+    segunda = ejecutar_grid_demo(portafolio, precio=3950, **kwargs)
+    assert primera["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert segunda["operacion"] == "NINGUNA"
+    assert len(portafolio["historial"]) == 1
+    assert portafolio["grid_niveles_estado"]["C:3950"] is True
+
+
+def test_rearma_nivel_grid_solo_tras_distancia():
+    portafolio = crear_portafolio(500000, 125)
+    kwargs = dict(
+        limite_inferior=3800, limite_superior=4200,
+        nivel_compra=3900, nivel_venta=4100,
+        niveles_compra=[Decimal("3900"), Decimal("3950")],
+        niveles_venta=[Decimal("4050"), Decimal("4100")],
+    )
+    ejecutar_grid_demo(portafolio, precio=3950, **kwargs)
+    ejecutar_grid_demo(portafolio, precio=3960, **kwargs)
+    assert ejecutar_grid_demo(portafolio, precio=3950, **kwargs)["operacion"] == "NINGUNA"
+    ejecutar_grid_demo(portafolio, precio=3975, **kwargs)
+    resultado = ejecutar_grid_demo(portafolio, precio=3950, **kwargs)
+    assert resultado["operacion"] == "COMPRA_USDT_GRID_DEMO"
