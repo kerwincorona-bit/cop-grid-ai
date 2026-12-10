@@ -5,6 +5,7 @@ claves API privadas.
 """
 
 import re
+from functools import lru_cache
 from decimal import Decimal, InvalidOperation
 
 import requests
@@ -142,6 +143,26 @@ def obtener_info_simbolo(simbolo="USDTCOP"):
         raise RuntimeError("El símbolo no permite operaciones Spot")
 
     return informacion
+
+
+@lru_cache(maxsize=32)
+def obtener_filtros_simbolo(simbolo="USDTCOP"):
+    """Devuelve límites públicos LOT_SIZE y notional del símbolo Spot."""
+    informacion = obtener_info_simbolo(simbolo)
+    filtros = informacion.get("filters")
+    if not isinstance(filtros, list):
+        raise RuntimeError("Binance no devolvió filtros del símbolo")
+    por_tipo = {f.get("filterType"): f for f in filtros if isinstance(f, dict)}
+    lote = por_tipo.get("LOT_SIZE") or por_tipo.get("MARKET_LOT_SIZE")
+    notional = por_tipo.get("NOTIONAL") or por_tipo.get("MIN_NOTIONAL")
+    if not isinstance(lote, dict):
+        raise RuntimeError("Binance no devolvió LOT_SIZE para el símbolo")
+    min_qty = _a_decimal(lote.get("minQty"), "minQty")
+    step_size = _a_decimal(lote.get("stepSize"), "stepSize")
+    min_notional = _a_decimal((notional or {}).get("minNotional", "0"), "minNotional")
+    if min_qty < 0 or step_size <= 0 or min_notional < 0:
+        raise RuntimeError("Los filtros del símbolo son inválidos")
+    return {"min_qty": min_qty, "step_size": step_size, "min_notional": min_notional}
 
 
 def obtener_precio_actual(simbolo="USDTCOP"):
@@ -314,10 +335,16 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60, tamano_vela=1):
         raise ValueError("El periodo debe estar entre 1 y 120 segundos")
     if isinstance(tamano_vela, bool) or not isinstance(tamano_vela, int) or tamano_vela not in (1, 5):
         raise ValueError("El tamaño de vela debe ser 1 o 5 segundos")
-    fin_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    if segundos < tamano_vela or segundos % tamano_vela != 0:
+        raise ValueError("El periodo debe ser múltiplo del tamaño de vela")
+    ahora_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    ancho_ms = tamano_vela * 1000
+    # Cerrar la ventana en el último límite completo para no publicar
+    # una vela de 1s/5s que todavía está formándose.
+    fin_ms = (ahora_ms // ancho_ms) * ancho_ms
     inicio_ms = fin_ms - segundos * 1000
     datos = _consultar("/api/v3/aggTrades", {
-        "symbol": simbolo, "startTime": inicio_ms, "endTime": fin_ms, "limit": 1000
+        "symbol": simbolo, "startTime": inicio_ms, "endTime": fin_ms - 1, "limit": 1000
     })
     if not isinstance(datos, list):
         raise RuntimeError("Binance devolvió operaciones agregadas inválidas")
@@ -336,7 +363,7 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60, tamano_vela=1):
         precio = _a_decimal(trade.get("p"), "precio de operación")
         cantidad = _a_decimal(trade.get("q"), "cantidad de operación")
         _a_entero(trade.get("a"), "identificador de operación")
-        if tiempo < inicio_ms or tiempo > fin_ms or precio <= 0 or cantidad <= 0:
+        if tiempo < inicio_ms or tiempo >= fin_ms or precio <= 0 or cantidad <= 0:
             raise RuntimeError("Binance devolvió una operación fuera de rango")
         ancho_ms = tamano_vela * 1000
         apertura_ms = (tiempo // ancho_ms) * ancho_ms
@@ -352,4 +379,5 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60, tamano_vela=1):
             vela["low"] = min(vela["low"], precio)
             vela["close"] = precio
             vela["volume"] += cantidad
-    return [velas[t] for t in sorted(velas)]
+    # Defensa adicional: solo intervalos completamente cerrados.
+    return [velas[t] for t in sorted(velas) if t + ancho_ms <= fin_ms]

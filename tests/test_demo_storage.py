@@ -214,3 +214,11 @@ def test_sesion_nueva_no_reutiliza_datos_de_otra_sesion(tmp_path):
 
     assert cargar_portafolio("sesion-anterior", ruta)["cop"] == Decimal("123")
     assert cargar_portafolio("sesion-nueva", ruta)["cop"] == Decimal("500000")
+
+
+def test_render_sin_database_url_no_usa_sqlite(tmp_path, monkeypatch):
+    import app.demo_storage as storage
+    monkeypatch.setenv("RENDER_SERVICE_ID", "srv-test")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="DATABASE_URL es obligatoria"):
+        storage._conectar()

@@ -4,7 +4,7 @@ DEMO_HTML = r"""
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1220"><title>COP GRID AI · Panel DEMO</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script><script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e5e7eb;background:#080f1d}
 *{box-sizing:border-box}body{margin:0;padding:14px}.wrap{max-width:1100px;margin:auto}
@@ -41,7 +41,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <div>
 <section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Mercado USDTCOP</h2><span class="pill">DATOS PÚBLICOS</span></div><p class="muted">Selecciona el marco temporal. 5s agrupa operaciones públicas reales cada cinco segundos; las órdenes DEMO se evalúan con el precio actual.</p><div class="buttons" id="timeframes"><button data-interval="5s">5s</button><button class="alt" data-interval="1m">1m</button><button class="alt" data-interval="5m">5m</button><button class="alt" data-interval="15m">15m</button><button data-interval="1h">1h</button><button class="alt" data-interval="4h">4h</button><button class="alt" data-interval="1d">1D</button></div><div class="grid" style="margin-top:10px"><div><div class="label">Máximo del periodo</div><strong id="market-high">—</strong></div><div><div class="label">Mínimo del periodo</div><strong id="market-low">—</strong></div><div><div class="label">Volumen base</div><strong id="market-volume">—</strong></div><div><div class="label">Velas visibles</div><strong id="market-count">—</strong></div></div><div class="chartbox" id="marketChart" style="margin-top:12px"></div></section>
 <section class="card"><h2>Libro de órdenes USDTCOP</h2><p class="muted">Profundidad pública de Binance · solo lectura · no son órdenes de COP GRID AI</p><div class="grid"><div><h3 class="good">Compras (BID)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="bids"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div><div><h3 class="bad">Ventas (ASK)</h3><div class="scroll"><table><thead><tr><th>Precio COP</th><th>Cantidad USDT</th></tr></thead><tbody id="asks"><tr><td colspan="2">Cargando…</td></tr></tbody></table></div></div></div><p id="book-time" class="muted">Esperando profundidad…</p></section>
-<section class="card"><h2>Historial de operaciones simuladas</h2><div class="scroll"><table><thead><tr><th>Tipo</th><th>Precio</th><th>COP utilizados</th><th>USDT</th><th>Comisión</th></tr></thead><tbody id="orders"><tr><td colspan="5">Todavía no hay operaciones registradas.</td></tr></tbody></table></div></section>
+<section class="card"><h2>Historial de operaciones simuladas</h2><div class="scroll"><table><thead><tr><th>Fecha UTC</th><th>Régimen</th><th>Tipo</th><th>Precio</th><th>COP utilizados</th><th>USDT</th><th>Comisión</th></tr></thead><tbody id="orders"><tr><td colspan="7">Todavía no hay operaciones registradas.</td></tr></tbody></table></div></section>
 </div>
 <div>
 <section class="card"><h2>Distribución de cartera</h2><div class="chartbox" style="height:210px"><canvas id="portfolioChart"></canvas></div><p id="total" class="kpi">—</p><p class="muted">Valor total estimado en COP</p></section>
@@ -54,10 +54,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <script>
 (() => {
 const $=id=>document.getElementById(id), KEY="cop-grid-ai-demo-session-v1";
-const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
+const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]%16;return(c==="x"?r:(r&3|8)).toString(16)}));
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
-let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="5s";
-let autoEnabled=true,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false,marketBusy=false,bookBusy=false;
+let marketChart=null,candleSeries=null,marketPriceLine=null,pendingPriceLines=[],marketHasInitialData=false,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="5s";
+let autoEnabled=false,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false,marketBusy=false,bookBusy=false;
 let pendingOrders=[],pendingFetchedAt=0;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
 const show=()=>{};
@@ -70,7 +70,7 @@ function drawPortfolio(p,price){
  if(portfolioChart)portfolioChart.destroy();
  portfolioChart=new Chart($("portfolioChart"),{type:"doughnut",data:{labels:["COP","USDT (valor COP)"],datasets:[{data:[cop,usdtCop]}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:"#dbeafe"}}}}});
  const rows=(p.historial||[]).slice().reverse();
- $("orders").innerHTML=rows.length?rows.map(o=>'<tr><td class="good">'+(o.tipo||"OPERACIÓN")+'</td><td>'+money(o.precio)+'</td><td>'+money(o.cop_utilizados||o.cop_recibidos||0)+'</td><td>'+money(o.usdt_recibidos||o.usdt_utilizados||0)+'</td><td>'+String(Number(o.comision||0)*100)+'%</td></tr>').join(""):'<tr><td colspan="5">No hay operaciones ejecutadas todavía. Una decisión ESPERAR o SIN_NIVEL_ACTIVADO es válida y no crea una orden.</td></tr>';
+ $("orders").innerHTML=rows.length?rows.map(o=>'<tr><td>'+(o.fecha_utc||"—")+'</td><td>'+(o.regimen||"—")+'</td><td class="good">'+(o.tipo||"OPERACIÓN")+'</td><td>'+money(o.precio)+'</td><td>'+money(o.cop_utilizados||o.cop_recibidos||0)+'</td><td>'+money(o.usdt_recibidos||o.usdt_utilizados||0)+'</td><td>'+String(Number(o.comision||0)*100)+'%</td></tr>').join(""):'<tr><td colspan="7">No hay operaciones ejecutadas todavía. Una decisión ESPERAR o SIN_NIVEL_ACTIVADO es válida y no crea una orden.</td></tr>';
 }
 async function market(){
  if(marketBusy)return;
@@ -78,12 +78,15 @@ async function market(){
  try{const d=marketInterval==="5s"?await get("/mercado/velas/5s?segundos=60"):await get("/mercado/grafica?intervalo="+encodeURIComponent(marketInterval));$("price").textContent=money(d.precio_actual)+" COP";$("market-time").textContent="Datos públicos · "+marketInterval+" · "+new Date().toLocaleTimeString("es-CO");
  const highs=d.velas.map(x=>Number(x.high)),lows=d.velas.map(x=>Number(x.low));$("market-high").textContent=highs.length?money(Math.max(...highs)):"—";$("market-low").textContent=lows.length?money(Math.min(...lows)):"—";$("market-volume").textContent=money(d.velas.reduce((s,x)=>s+Number(x.volume||0),0));$("market-count").textContent=String(d.velas.length);
  const labels=d.velas.map(x=>new Date(x.open_time).toLocaleString("es-CO",{day:"2-digit",hour:"2-digit",minute:"2-digit"}));
- if(marketChart)marketChart.remove();
- marketChart=LightweightCharts.createChart($("marketChart"),{autoSize:true,height:440,layout:{background:{color:"#111c30"},textColor:"#9caec7"},grid:{vertLines:{color:"#26364f"},horzLines:{color:"#26364f"}},rightPriceScale:{borderColor:"#34445d"},timeScale:{borderColor:"#34445d",timeVisible:true,secondsVisible:marketInterval==="5s"},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:true,handleScale:true});
- const candleSeries=marketChart.addCandlestickSeries({upColor:"#16a34a",downColor:"#ef4444",borderUpColor:"#16a34a",borderDownColor:"#ef4444",wickUpColor:"#16a34a",wickDownColor:"#ef4444",priceFormat:{type:"price",precision:0,minMove:1}});
+ if(!marketChart){
+  marketChart=LightweightCharts.createChart($("marketChart"),{autoSize:true,height:440,layout:{background:{color:"#111c30"},textColor:"#9caec7"},grid:{vertLines:{color:"#26364f"},horzLines:{color:"#26364f"}},rightPriceScale:{borderColor:"#34445d"},timeScale:{borderColor:"#34445d",timeVisible:true,secondsVisible:marketInterval==="5s"},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:true,handleScale:true});
+  candleSeries=marketChart.addCandlestickSeries({upColor:"#16a34a",downColor:"#ef4444",borderUpColor:"#16a34a",borderDownColor:"#ef4444",wickUpColor:"#16a34a",wickDownColor:"#ef4444",priceFormat:{type:"price",precision:0,minMove:1}});
+ }
  candleSeries.setData(d.velas.map(x=>({time:Math.floor(Number(x.open_time)/1000),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)})));
+ if(marketPriceLine){candleSeries.removePriceLine(marketPriceLine);marketPriceLine=null;}
+ pendingPriceLines.forEach(line=>candleSeries.removePriceLine(line));pendingPriceLines=[];
  if(d.velas.length){
-  candleSeries.createPriceLine({price:Number(d.precio_actual),color:"#facc15",lineWidth:1,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title:"Actual"});
+  marketPriceLine=candleSeries.createPriceLine({price:Number(d.precio_actual),color:"#facc15",lineWidth:1,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title:"Actual"});
  }else{
   $("market-time").textContent+=" · Sin operaciones públicas en este intervalo; no se inventan velas.";
  }
@@ -97,14 +100,14 @@ async function market(){
   }
   pendingOrders.forEach(order=>{
    const isBuy=order.tipo==="COMPRA";
-   candleSeries.createPriceLine({
+   pendingPriceLines.push(candleSeries.createPriceLine({
     price:Number(order.precio),
     color:isBuy?"#22c55e":"#ef4444",
     lineWidth:2,
     lineStyle:LightweightCharts.LineStyle.Dashed,
     axisLabelVisible:true,
     title:isBuy?"COMPRA PENDIENTE":"VENTA PENDIENTE"
-   });
+   }));
   });
   $("pending-state").textContent=pendingOrders.length
    ?"Órdenes pendientes en el gráfico: "+pendingOrders.map(o=>o.tipo+" · "+money(o.precio)+" COP").join(" | ")+". Las ejecutadas solo aparecen en el historial."
@@ -112,7 +115,7 @@ async function market(){
  }catch(e){
   $("pending-state").textContent="No se pudieron actualizar las órdenes pendientes: "+e.message;
  }
- marketChart.timeScale().fitContent();
+ if(!marketHasInitialData&&d.velas.length){marketChart.timeScale().fitContent();marketHasInitialData=true;}
  if(lastPortfolio)drawPortfolio(lastPortfolio,d.precio_actual);
  }catch(e){$("market-time").textContent="No se pudo cargar el mercado: "+e.message;}
  finally{marketBusy=false;}
@@ -178,7 +181,7 @@ function stopAutomatic(){
 $("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
 
-market().then(async()=>{await sessionState();startAutomatic();});
+market().then(async()=>{await sessionState();$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO.";});
 book();
 marketTimer=setInterval(market,5000);
 setInterval(book,10000);

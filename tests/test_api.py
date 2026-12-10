@@ -57,7 +57,7 @@ def test_estado_sesion_demo_recuperada(monkeypatch):
     portafolio = crear_portafolio(cop=Decimal("500000"), usdt=Decimal("125"))
     monkeypatch.setattr(main, "cargar_portafolio", lambda session_id: portafolio)
     monkeypatch.setattr(main, "tipo_persistencia", lambda: "PostgreSQL")
-    respuesta = client.get("/sesion/demo-existente/estado")
+    respuesta = client.get("/sesion/demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef/estado")
     assert respuesta.status_code == 200
     assert respuesta.json()["existe"] is True
     assert respuesta.json()["estado"] == "RECUPERADA"
@@ -70,7 +70,7 @@ def test_estado_sesion_demo_nueva(monkeypatch):
         raise ValueError("Portafolio no encontrado")
     monkeypatch.setattr(main, "cargar_portafolio", no_existe)
     monkeypatch.setattr(main, "tipo_persistencia", lambda: "SQLite")
-    respuesta = client.get("/sesion/demo-nueva/estado")
+    respuesta = client.get("/sesion/demo-7a2c5f44-5a4e-4d91-8e20-1e5d7c3b9a21/estado")
     assert respuesta.status_code == 200
     assert respuesta.json()["existe"] is False
     assert respuesta.json()["estado"] == "NUEVA"
@@ -88,6 +88,7 @@ def test_analisis(monkeypatch):
 def test_simular_demo(monkeypatch):
     preparar_sesion(monkeypatch)
     precio_y_mercado(monkeypatch)
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
     respuesta = client.post("/simular", json={
         "cop": "500000",
         "usdt_valor_cop": "500000",
@@ -103,6 +104,7 @@ def test_simular_lateral_ejecuta_grid(monkeypatch):
     preparar_sesion(monkeypatch)
     precio_y_mercado(monkeypatch, "GRID_DEMO")
     monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -126,6 +128,7 @@ def test_simular_lateral_ejecuta_grid(monkeypatch):
 def test_simular_grid_demo(monkeypatch):
     preparar_sesion(monkeypatch)
     monkeypatch.setattr(main, "obtener_precio_actual", lambda **kwargs: Decimal("3900"))
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
     monkeypatch.setattr(
         main,
         "obtener_rango_grid_binance",
@@ -210,6 +213,7 @@ def test_panel_demo_disponible():
 
 def test_simular_transicion_ejecuta_grid_solo_con_rango_valido(monkeypatch):
     preparar_sesion(monkeypatch)
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
     monkeypatch.setattr(
         main,
         "analizar_mercado",
@@ -306,7 +310,7 @@ def test_resumen_sesion_demo(monkeypatch):
     monkeypatch.setattr(
         main, "tipo_persistencia", lambda: "PostgreSQL"
     )
-    respuesta = client.get("/sesion/demo-existente/resumen")
+    respuesta = client.get("/sesion/demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef/resumen")
     assert respuesta.status_code == 200
     datos = respuesta.json()
     assert datos["portafolio"]["cop"] == 500000
@@ -429,4 +433,41 @@ def test_mercado_velas_cinco_segundos_solo_lectura(monkeypatch):
     assert datos["intervalo"] == "5s"
     assert len(datos["velas"]) == 1
     assert datos["velas"][0]["close_time"] == 1700000004999
+    assert datos["operaciones_reales"] is False
+
+
+def test_rechaza_id_sesion_predecible(monkeypatch):
+    respuesta = client.get("/sesion/demo-1/estado")
+    assert respuesta.status_code == 422
+
+
+def test_historial_incluye_fecha_regimen_y_estrategia(monkeypatch):
+    preparar_sesion(monkeypatch)
+    precio_y_mercado(monkeypatch, "ACUMULAR_COP")
+    monkeypatch.setattr(main, "obtener_filtros_simbolo", lambda *args, **kwargs: {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")})
+    respuesta = client.post("/simular", json={
+        "cop": "750000", "usdt_valor_cop": "250000",
+        "sesion_id": "demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef",
+    })
+    assert respuesta.status_code == 200
+    historial = respuesta.json()["simulacion"]["portafolio"]["historial"]
+    assert historial
+    assert historial[-1]["fecha_utc"]
+    assert historial[-1]["regimen"] == "ALCISTA"
+    assert historial[-1]["estrategia"] == "ACUMULAR_COP"
+
+
+def test_historial_sesion_paginado(monkeypatch):
+    portafolio = crear_portafolio(500000, Decimal("125"))
+    portafolio["historial"] = [
+        {"tipo": "COMPRA_USDT", "precio": Decimal(str(3900 + i))}
+        for i in range(3)
+    ]
+    monkeypatch.setattr(main, "cargar_portafolio", lambda session_id: portafolio)
+    respuesta = client.get("/sesion/demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef/historial?limite=2&desplazamiento=2")
+    assert respuesta.status_code == 200
+    datos = respuesta.json()
+    assert datos["total"] == 3
+    assert len(datos["registros"]) == 1
+    assert datos["registros"][0]["precio"] == 3900
     assert datos["operaciones_reales"] is False

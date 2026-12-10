@@ -1,5 +1,8 @@
 from datetime import datetime, timezone
 import logging
+import re
+import time
+from collections import defaultdict, deque
 from decimal import Decimal
 from uuid import uuid4
 import psycopg
@@ -10,17 +13,18 @@ from pydantic import BaseModel, Field
 
 from app.config import INITIAL_COP, INITIAL_USDT_VALUE_COP
 from app.market_analysis import analizar_mercado
-from app.market_data import obtener_velas, obtener_precio_actual, obtener_libro_ordenes, obtener_velas_un_segundo
+from app.market_data import obtener_velas, obtener_precio_actual, obtener_libro_ordenes, obtener_velas_un_segundo, obtener_filtros_simbolo
 from app.decision_engine import generar_decision
 from app.paper_trading import crear_portafolio
 from app.adaptive_trading import ejecutar_decision_demo
-from app.grid_strategy import ejecutar_grid_demo
+from app.grid_strategy import ejecutar_grid_demo, SLIPPAGE_DEMO
 from app.grid_range import obtener_rango_grid_binance
 from app.demo_storage import ejecutar_sesion_demo, comprobar_persistencia, cargar_portafolio, tipo_persistencia
 from app.demo_ui import DEMO_HTML
 
 
 logger = logging.getLogger(__name__)
+_rate_buckets = defaultdict(deque)
 
 
 app = FastAPI(
@@ -30,10 +34,40 @@ app = FastAPI(
 )
 
 
+@app.middleware("http")
+async def limitar_solicitudes(request: Request, call_next):
+    # Limitador por IP y ruta, en memoria; evita ráfagas accidentales y
+    # abuso básico sin confiar en cabeceras X-Forwarded-For no verificadas.
+    ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    mutating = request.method in ("POST", "PUT", "PATCH", "DELETE")
+    clave = (ip, "mutacion" if mutating else "lectura")
+    ventana = _rate_buckets[clave]
+    while ventana and now - ventana[0] >= 60:
+        ventana.popleft()
+    limite = 60 if mutating else 120
+    if len(ventana) >= limite:
+        return JSONResponse(status_code=429, content={"detail": "Demasiadas solicitudes. Espera un minuto e inténtalo de nuevo."}, headers={"Retry-After": "60"})
+    ventana.append(now)
+    if len(_rate_buckets) > 2000:
+        for llave in list(_rate_buckets):
+            if not _rate_buckets[llave] or now - _rate_buckets[llave][-1] >= 120:
+                _rate_buckets.pop(llave, None)
+    return await call_next(request)
+
+
 class SimulacionRequest(BaseModel):
     cop: Decimal = Decimal(str(INITIAL_COP))
     usdt_valor_cop: Decimal = Decimal(str(INITIAL_USDT_VALUE_COP))
-    sesion_id: str = Field(default_factory=lambda: f"demo-{uuid4().hex}", min_length=1, max_length=80)
+    sesion_id: str = Field(default_factory=lambda: f"demo-{uuid4()}", min_length=1, max_length=80)
+
+
+def _validar_identificador_sesion(sesion_id):
+    # El ID de sesión funciona como credencial portadora: exigir UUID v4
+    # evita nombres predecibles como "demo-1" que permitirían secuestro.
+    patron = r"^demo-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+    if not isinstance(sesion_id, str) or not re.fullmatch(patron, sesion_id):
+        raise ValueError("El identificador de sesión debe ser un UUID DEMO aleatorio")
 
 
 def _validar_saldos(solicitud):
@@ -44,14 +78,20 @@ def _validar_saldos(solicitud):
         or solicitud.usdt_valor_cop < 0
     ):
         raise ValueError("Los saldos iniciales deben ser válidos y no negativos")
+    if solicitud.cop > Decimal("1000000000000000") or solicitud.usdt_valor_cop > Decimal("1000000000000000"):
+        raise ValueError("El capital inicial supera el límite máximo permitido para DEMO")
     if solicitud.cop == 0 and solicitud.usdt_valor_cop == 0:
         raise ValueError("El portafolio necesita capital inicial")
-    if (
-        not isinstance(solicitud.sesion_id, str)
-        or not solicitud.sesion_id.strip()
-        or len(solicitud.sesion_id) > 80
-    ):
-        raise ValueError("El identificador de sesión debe tener entre 1 y 80 caracteres")
+    _validar_identificador_sesion(solicitud.sesion_id)
+
+
+def _anotar_historial_nuevo(portafolio, inicio, regimen, estrategia):
+    ahora = datetime.now(timezone.utc).isoformat()
+    for operacion in portafolio["historial"][inicio:]:
+        operacion.setdefault("fecha_utc", ahora)
+        operacion.setdefault("regimen", regimen)
+        operacion.setdefault("estrategia", estrategia)
+        operacion.setdefault("deslizamiento_estimado", str(SLIPPAGE_DEMO))
 
 
 def _crear_portafolio_inicial(solicitud, precio):
@@ -100,7 +140,7 @@ def obtener_precio_cerrado():
     return precio
 
 
-def _ejecutar_grid_con_rango(portafolio, precio, rango):
+def _ejecutar_grid_con_rango(portafolio, precio, rango, reglas_simbolo=None):
     return ejecutar_grid_demo(
         portafolio=portafolio,
         precio=precio,
@@ -108,6 +148,10 @@ def _ejecutar_grid_con_rango(portafolio, precio, rango):
         limite_superior=rango["limite_superior"],
         nivel_compra=rango["nivel_compra"],
         nivel_venta=rango["nivel_venta"],
+        niveles_compra=rango.get("niveles_compra"),
+        niveles_venta=rango.get("niveles_venta"),
+        reglas_simbolo=reglas_simbolo,
+        slippage=SLIPPAGE_DEMO,
     )
 
 
@@ -230,13 +274,44 @@ def mercado_libro():
 def resumen_sesion_demo(sesion_id: str):
     """Devuelve cartera e historial guardados; solo lectura."""
     try:
-        if not sesion_id.strip() or len(sesion_id) > 80:
-            raise ValueError("Identificador inválido")
+        _validar_identificador_sesion(sesion_id)
         portafolio = cargar_portafolio(sesion_id)
+        historial_total = len(portafolio["historial"])
+        portafolio_resumen = {**portafolio, "historial": portafolio["historial"][-100:]}
         return {
             "sesion_id": sesion_id,
-            "portafolio": portafolio,
+            "portafolio": portafolio_resumen,
+            "historial_total": historial_total,
             "persistencia": tipo_persistencia(),
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
+    except ValueError as error:
+        if str(error) == "Portafolio no encontrado":
+            raise HTTPException(status_code=404, detail="Sesión DEMO no encontrada") from error
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except (OSError, psycopg.Error) as error:
+        _respuesta_error(error)
+
+
+@app.get("/sesion/{sesion_id}/historial")
+def historial_sesion_demo(
+    sesion_id: str,
+    limite: int = Query(default=100, ge=1, le=500),
+    desplazamiento: int = Query(default=0, ge=0, le=1000000),
+):
+    """Historial paginado, del más reciente al más antiguo."""
+    try:
+        _validar_identificador_sesion(sesion_id)
+        portafolio = cargar_portafolio(sesion_id)
+        historial = portafolio["historial"]
+        registros = list(reversed(historial))[desplazamiento:desplazamiento + limite]
+        return {
+            "sesion_id": sesion_id,
+            "total": len(historial),
+            "limite": limite,
+            "desplazamiento": desplazamiento,
+            "registros": registros,
             "modo": "DEMO",
             "operaciones_reales": False,
         }
@@ -252,8 +327,7 @@ def resumen_sesion_demo(sesion_id: str):
 def grid_ordenes_pendientes(sesion_id: str = Query(..., min_length=1, max_length=80)):
     """Devuelve solo niveles GRID aún pendientes; es una consulta de solo lectura."""
     try:
-        if not sesion_id.strip():
-            raise ValueError("Identificador inválido")
+        _validar_identificador_sesion(sesion_id)
         precio = obtener_precio_actual(simbolo="USDTCOP")
         rango = obtener_rango_grid_binance(
             simbolo="USDTCOP", intervalo="1h", limite=100
@@ -266,18 +340,19 @@ def grid_ordenes_pendientes(sesion_id: str = Query(..., min_length=1, max_length
             portafolio = {}
         estado = portafolio.get("grid_estado") or {}
         pendientes = []
-        if not estado.get("compra_bloqueada", False):
-            pendientes.append({
-                "tipo": "COMPRA",
-                "precio": rango["nivel_compra"],
-                "estado": "PENDIENTE",
-            })
-        if not estado.get("venta_bloqueada", False):
-            pendientes.append({
-                "tipo": "VENTA",
-                "precio": rango["nivel_venta"],
-                "estado": "PENDIENTE",
-            })
+        niveles_estado = portafolio.get("grid_niveles_estado", {})
+        if rango.get("niveles_compra") is not None:
+            for nivel in rango["niveles_compra"]:
+                if not niveles_estado.get(f"C:{nivel}", False):
+                    pendientes.append({"tipo": "COMPRA", "precio": nivel, "estado": "PENDIENTE"})
+            for nivel in rango["niveles_venta"]:
+                if not niveles_estado.get(f"V:{nivel}", False):
+                    pendientes.append({"tipo": "VENTA", "precio": nivel, "estado": "PENDIENTE"})
+        else:
+            if not estado.get("compra_bloqueada", False):
+                pendientes.append({"tipo": "COMPRA", "precio": rango["nivel_compra"], "estado": "PENDIENTE"})
+            if not estado.get("venta_bloqueada", False):
+                pendientes.append({"tipo": "VENTA", "precio": rango["nivel_venta"], "estado": "PENDIENTE"})
         return {
             "sesion_id": sesion_id,
             "precio_referencia": precio,
@@ -310,8 +385,7 @@ def analisis():
 def estado_sesion_demo(sesion_id: str):
     """Indica si una sesión DEMO ya existe en el almacenamiento persistente."""
     try:
-        if not sesion_id.strip() or len(sesion_id) > 80:
-            raise ValueError("Identificador inválido")
+        _validar_identificador_sesion(sesion_id)
         cargar_portafolio(sesion_id)
         return {
             "sesion_id": sesion_id,
@@ -347,20 +421,24 @@ def simular(solicitud: SimulacionRequest):
 
         # Consultas externas antes de abrir la transacción de persistencia.
         rango = None
+        reglas_simbolo = None
         accion = decision.get("accion")
         if accion in ("GRID_DEMO", "EVALUAR_GRID_DEMO"):
             try:
                 rango = obtener_rango_grid_binance(
                     simbolo="USDTCOP", intervalo="1h", limite=100
                 )
+                reglas_simbolo = obtener_filtros_simbolo("USDTCOP")
             except (RuntimeError, OSError, ValueError):
                 if accion != "EVALUAR_GRID_DEMO":
                     raise
                 # En transición, la falta de un rango fiable no bloquea
                 # la simulación: se conserva el portafolio y no se opera.
                 logger.warning(
-                    "GRID condicional omitido: no hay un rango válido"
+                    "GRID condicional omitido: no hay un rango o filtros válidos"
                 )
+                rango = None
+                reglas_simbolo = None
                 decision["accion"] = "ESPERAR"
                 decision["explicacion"] = (
                     "Transición: no hay un rango GRID fiable; "
@@ -373,16 +451,43 @@ def simular(solicitud: SimulacionRequest):
                         "Rango válido: evaluar niveles GRID en modo DEMO"
                     )
 
+        elif accion in ("ACUMULAR_COP", "ACUMULAR_USDT"):
+            reglas_simbolo = obtener_filtros_simbolo("USDTCOP")
+
         inicial = _crear_portafolio_inicial(solicitud, precio)
 
         def ejecutar(portafolio):
-            if rango is not None:
-                return _ejecutar_grid_con_rango(portafolio, precio, rango)
-            return ejecutar_decision_demo(
-                portafolio=portafolio,
-                decision=decision,
-                precio=precio,
+            inicio_historial = len(portafolio["historial"])
+            if rango is not None and accion == "GRID_DEMO":
+                # En lateral primero corrige desviaciones grandes al 50/50.
+                # Si no requiere rebalanceo, conserva la operativa GRID.
+                equilibrio = ejecutar_decision_demo(
+                    portafolio=portafolio,
+                    decision=decision,
+                    precio=precio,
+                    slippage=SLIPPAGE_DEMO,
+                    reglas_simbolo=reglas_simbolo,
+                )
+                if equilibrio.get("operacion") != "NINGUNA":
+                    simulacion = equilibrio
+                else:
+                    simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango, reglas_simbolo)
+            elif rango is not None:
+                simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango, reglas_simbolo)
+            else:
+                simulacion = ejecutar_decision_demo(
+                    portafolio=portafolio,
+                    decision=decision,
+                    precio=precio,
+                    slippage=SLIPPAGE_DEMO,
+                    reglas_simbolo=reglas_simbolo,
+                )
+            _anotar_historial_nuevo(
+                portafolio, inicio_historial,
+                resultado["analisis"].get("regimen", "NO_DEFINIDO"),
+                decision.get("accion", "ADAPTATIVA"),
             )
+            return simulacion
 
         simulacion = ejecutar_sesion_demo(
             solicitud.sesion_id, inicial, ejecutar
@@ -410,10 +515,14 @@ def simular_grid(solicitud: SimulacionRequest):
         rango = obtener_rango_grid_binance(
             simbolo="USDTCOP", intervalo="1h", limite=100
         )
+        reglas_simbolo = obtener_filtros_simbolo("USDTCOP")
         inicial = _crear_portafolio_inicial(solicitud, precio)
 
         def ejecutar(portafolio):
-            return _ejecutar_grid_con_rango(portafolio, precio, rango)
+            inicio_historial = len(portafolio["historial"])
+            simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango, reglas_simbolo)
+            _anotar_historial_nuevo(portafolio, inicio_historial, "MANUAL", "GRID")
+            return simulacion
 
         simulacion = ejecutar_sesion_demo(
             solicitud.sesion_id, inicial, ejecutar

@@ -455,3 +455,109 @@ def test_ciclo_compra_venta_comisiones_saldos_historial_y_bloqueos():
         for registro in portafolio["historial"]
     )
     assert portafolio["operaciones_reales"] is False
+
+
+def test_venta_grid_respeta_tope_60_por_ciento_cuando_limita_el_margen():
+    # Cartera inicia en 59% COP; el tope, no el 10% de USDT,
+    # determina el tamaño maximo de la venta.
+    cop = Decimal("590000")
+    total = Decimal("1000000")
+    usdt = (total - cop) / Decimal("4100")
+    portafolio = crear_portafolio(cop, usdt)
+
+    resultado = ejecutar_grid_demo(
+        portafolio,
+        precio=4100,
+        limite_inferior=3800,
+        limite_superior=4200,
+        nivel_compra=3900,
+        nivel_venta=4100,
+    )
+
+    assert resultado["operacion"] == "VENTA_USDT_GRID_DEMO"
+    assert resultado["porcentaje_cop"] <= Decimal("0.60")
+    assert resultado["porcentaje_cop"] >= Decimal("0.40")
+    assert len(portafolio["historial"]) == 1
+
+
+def test_no_rearma_compra_con_oscilacion_minima():
+    portafolio = crear_portafolio(500000, 125)
+    primera = ejecutar_grid_demo(portafolio, 3900, 3800, 4200, 3900, 4100)
+    segunda = ejecutar_grid_demo(portafolio, 3901, 3800, 4200, 3900, 4100)
+    assert primera["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert segunda["operacion"] == "NINGUNA"
+    assert len(portafolio["historial"]) == 1
+
+
+def test_rearma_compra_despues_de_distancia_suficiente():
+    portafolio = crear_portafolio(500000, 125)
+    ejecutar_grid_demo(portafolio, 3900, 3800, 4200, 3900, 4100)
+    ejecutar_grid_demo(portafolio, 3950, 3800, 4200, 3900, 4100)
+    resultado = ejecutar_grid_demo(portafolio, 3900, 3800, 4200, 3900, 4100)
+    assert resultado["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert len(portafolio["historial"]) == 2
+
+
+def test_ejecuta_niveles_grid_independientes():
+    portafolio = crear_portafolio(500000, 125)
+    kwargs = dict(
+        limite_inferior=3800, limite_superior=4200,
+        nivel_compra=3900, nivel_venta=4100,
+        niveles_compra=[Decimal("3900"), Decimal("3950")],
+        niveles_venta=[Decimal("4050"), Decimal("4100")],
+    )
+    primera = ejecutar_grid_demo(portafolio, precio=3950, **kwargs)
+    segunda = ejecutar_grid_demo(portafolio, precio=3950, **kwargs)
+    assert primera["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert segunda["operacion"] == "NINGUNA"
+    assert len(portafolio["historial"]) == 1
+    assert portafolio["grid_niveles_estado"]["C:3950"] is True
+
+
+def test_rearma_nivel_grid_solo_tras_distancia():
+    portafolio = crear_portafolio(500000, 125)
+    kwargs = dict(
+        limite_inferior=3800, limite_superior=4200,
+        nivel_compra=3900, nivel_venta=4100,
+        niveles_compra=[Decimal("3900"), Decimal("3950")],
+        niveles_venta=[Decimal("4050"), Decimal("4100")],
+    )
+    ejecutar_grid_demo(portafolio, precio=3950, **kwargs)
+    ejecutar_grid_demo(portafolio, precio=3960, **kwargs)
+    assert ejecutar_grid_demo(portafolio, precio=3950, **kwargs)["operacion"] == "NINGUNA"
+    ejecutar_grid_demo(portafolio, precio=3975, **kwargs)
+    resultado = ejecutar_grid_demo(portafolio, precio=3950, **kwargs)
+    assert resultado["operacion"] == "COMPRA_USDT_GRID_DEMO"
+
+
+def test_aplica_step_size_y_slippage_estimado_en_compra():
+    portafolio = crear_portafolio(500000, 125)
+    resultado = ejecutar_grid_demo(
+        portafolio, precio=3900, limite_inferior=3800, limite_superior=4200,
+        nivel_compra=3900, nivel_venta=4100,
+        reglas_simbolo={
+            "min_qty": Decimal("0.01"),
+            "step_size": Decimal("0.01"),
+            "min_notional": Decimal("10"),
+        },
+        slippage=Decimal("0.0005"),
+    )
+    assert resultado["operacion"] == "COMPRA_USDT_GRID_DEMO"
+    assert portafolio["historial"][0]["precio"] == Decimal("3900") * Decimal("1.0005")
+    assert portafolio["historial"][0]["usdt_recibidos"] == Decimal("12.81") * Decimal("0.999")
+    assert Decimal("0.40") <= resultado["porcentaje_cop"] <= Decimal("0.60")
+
+
+def test_no_ejecuta_grid_bajo_notional_minimo():
+    portafolio = crear_portafolio(500000, 125)
+    resultado = ejecutar_grid_demo(
+        portafolio, precio=3900, limite_inferior=3800, limite_superior=4200,
+        nivel_compra=3900, nivel_venta=4100,
+        reglas_simbolo={
+            "min_qty": Decimal("1000"),
+            "step_size": Decimal("1"),
+            "min_notional": Decimal("100000000"),
+        },
+    )
+    assert resultado["operacion"] == "NINGUNA"
+    assert portafolio["historial"] == []

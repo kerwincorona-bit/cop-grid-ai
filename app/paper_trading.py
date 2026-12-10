@@ -9,6 +9,9 @@ from decimal import Decimal, InvalidOperation
 
 
 COMISION_POR_DEFECTO = Decimal("0.001")
+MAXIMO_SALDO_COP = Decimal("1000000000000000")
+MAXIMO_SALDO_USDT = Decimal("1000000000000")
+MAXIMO_PRECIO_COP = Decimal("1000000000")
 
 
 def convertir_decimal(valor, nombre):
@@ -48,6 +51,8 @@ def _validar_portafolio(portafolio):
 
     if cop < 0 or usdt < 0:
         raise ValueError("Los saldos no pueden ser negativos")
+    if cop > MAXIMO_SALDO_COP or usdt > MAXIMO_SALDO_USDT:
+        raise ValueError("El saldo supera el límite máximo permitido para DEMO")
 
     return cop, usdt
 
@@ -60,6 +65,8 @@ def crear_portafolio(cop, usdt):
 
     if saldo_cop < 0 or saldo_usdt < 0:
         raise ValueError("Los saldos no pueden ser negativos")
+    if saldo_cop > MAXIMO_SALDO_COP or saldo_usdt > MAXIMO_SALDO_USDT:
+        raise ValueError("El saldo supera el límite máximo permitido para DEMO")
 
     return {
         "cop": saldo_cop,
@@ -84,8 +91,8 @@ def comprar_usdt(
     cantidad_cop = convertir_decimal(cantidad_cop, "Cantidad COP")
     comision = convertir_decimal(comision, "Comisión")
 
-    if precio <= 0:
-        raise ValueError("El precio debe ser mayor que cero")
+    if precio <= 0 or precio > MAXIMO_PRECIO_COP:
+        raise ValueError("El precio está fuera del rango permitido")
 
     if cantidad_cop <= 0:
         raise ValueError("La cantidad COP debe ser mayor que cero")
@@ -129,8 +136,8 @@ def vender_usdt(
     cantidad_usdt = convertir_decimal(cantidad_usdt, "Cantidad USDT")
     comision = convertir_decimal(comision, "Comisión")
 
-    if precio <= 0:
-        raise ValueError("El precio debe ser mayor que cero")
+    if precio <= 0 or precio > MAXIMO_PRECIO_COP:
+        raise ValueError("El precio está fuera del rango permitido")
 
     if cantidad_usdt <= 0:
         raise ValueError("La cantidad USDT debe ser mayor que cero")
@@ -167,8 +174,8 @@ def valorar_portafolio(portafolio, precio):
 
     precio = convertir_decimal(precio, "Precio")
 
-    if precio <= 0:
-        raise ValueError("El precio debe ser mayor que cero")
+    if precio <= 0 or precio > MAXIMO_PRECIO_COP:
+        raise ValueError("El precio está fuera del rango permitido")
 
     valor_usdt = saldo_usdt * precio
     valor_total = saldo_cop + valor_usdt

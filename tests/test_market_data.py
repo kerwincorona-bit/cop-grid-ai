@@ -360,3 +360,25 @@ def test_rechaza_limite_libro_ordenes_invalido():
 
     with pytest.raises(ValueError):
         obtener_libro_ordenes(limite=7)
+
+
+def test_rechaza_ventana_5s_no_alineada():
+    from app.market_data import obtener_velas_un_segundo
+    with pytest.raises(ValueError, match="múltiplo"):
+        obtener_velas_un_segundo(segundos=7, tamano_vela=5)
+
+
+def test_obtener_filtros_simbolo(monkeypatch):
+    import app.market_data as market_data
+    monkeypatch.setattr(market_data, "obtener_info_simbolo", lambda simbolo: {
+        "filters": [
+            {"filterType": "LOT_SIZE", "minQty": "0.01", "stepSize": "0.01"},
+            {"filterType": "MIN_NOTIONAL", "minNotional": "10"},
+        ]
+    })
+    reglas = market_data.obtener_filtros_simbolo()
+    assert reglas == {
+        "min_qty": Decimal("0.01"),
+        "step_size": Decimal("0.01"),
+        "min_notional": Decimal("10"),
+    }
