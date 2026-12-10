@@ -19,7 +19,7 @@ input{width:100%;background:#0b1424;color:#fff;border:1px solid #34445d;border-r
 label{display:block;margin:10px 0 5px;font-size:13px;color:#cbd5e1}
 button{border:0;border-radius:9px;padding:12px;background:#2563eb;color:white;font-weight:700}
 button.alt{background:#334155}.buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.chartbox{height:280px;position:relative}.scroll{overflow:auto}
+.chartbox{height:440px;position:relative}.scroll{overflow:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #26364f;white-space:nowrap}th{color:#9caec7}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d;padding:10px;border-radius:8px;font-size:11px}
 .good{color:#86efac}.warn{color:#fcd34d}.bad{color:#fca5a5}
@@ -48,7 +48,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <section class="card"><h2>Estado de la prueba</h2><p id="session-state" class="muted">Comprobando sesión…</p><p id="last-result" class="muted">Sin simulaciones en esta carga.</p><p id="pending-state" class="muted">El gráfico muestra únicamente órdenes GRID pendientes. Las ejecutadas pasan al historial.</p></section>
 <section class="card"><h2>Diagnóstico de niveles GRID</h2><p id="grid-diagnostic" class="muted">Pulsa “Simular GRID” para consultar los niveles calculados.</p><div class="grid"><div><div class="label">Precio de referencia</div><strong id="grid-price">—</strong></div><div><div class="label">Límite inferior</div><strong id="grid-lower">—</strong></div><div><div class="label">Nivel de compra</div><strong id="grid-buy">—</strong></div><div><div class="label">Nivel de venta</div><strong id="grid-sell">—</strong></div><div><div class="label">Límite superior</div><strong id="grid-upper">—</strong></div><div><div class="label">Distancia a compra</div><strong id="grid-buy-distance">—</strong></div><div><div class="label">Distancia a venta</div><strong id="grid-sell-distance">—</strong></div><div><div class="label">Velas analizadas</div><strong id="grid-candles">—</strong></div></div><p class="muted" id="grid-reason">Los niveles se calculan con velas horarias cerradas.</p></section>
 </div></div>
-<section class="card"><h2>Detalle técnico de la última prueba</h2><pre id="result">Aquí aparecerán el análisis, la decisión y el resultado DEMO.</pre></section>
+
 <p class="muted">API: <a href="/docs" style="color:#93c5fd">documentación</a> · <a href="/salud" style="color:#93c5fd">salud</a></p>
 </div>
 <script>
@@ -59,7 +59,7 @@ $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$
 let marketChart=null,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="1h";
 let autoEnabled=true,autoTimer=null,runBusy=false,autoStarted=false;
 const money=v=>Number(v||0).toLocaleString("es-CO",{maximumFractionDigits:2});
-const show=v=>$("result").textContent=JSON.stringify(v,null,2);
+const show=()=>{};
 async function get(url,opts){const r=await fetch(url,opts);const d=await r.json();if(!r.ok)throw Error(d.detail||"Error de servidor");return d;}
 function drawPortfolio(p,price){
  if(!p)return;lastPortfolio=p;
@@ -76,7 +76,7 @@ async function market(){
  const highs=d.velas.map(x=>Number(x.high)),lows=d.velas.map(x=>Number(x.low));$("market-high").textContent=money(Math.max(...highs));$("market-low").textContent=money(Math.min(...lows));$("market-volume").textContent=money(d.velas.reduce((s,x)=>s+Number(x.volume||0),0));$("market-count").textContent=String(d.velas.length);
  const labels=d.velas.map(x=>new Date(x.open_time).toLocaleString("es-CO",{day:"2-digit",hour:"2-digit",minute:"2-digit"}));
  if(marketChart)marketChart.remove();
- marketChart=LightweightCharts.createChart($("marketChart"),{autoSize:true,height:280,layout:{background:{color:"#111c30"},textColor:"#9caec7"},grid:{vertLines:{color:"#26364f"},horzLines:{color:"#26364f"}},rightPriceScale:{borderColor:"#34445d"},timeScale:{borderColor:"#34445d",timeVisible:true,secondsVisible:false},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:true,handleScale:true});
+ marketChart=LightweightCharts.createChart($("marketChart"),{autoSize:true,height:440,layout:{background:{color:"#111c30"},textColor:"#9caec7"},grid:{vertLines:{color:"#26364f"},horzLines:{color:"#26364f"}},rightPriceScale:{borderColor:"#34445d"},timeScale:{borderColor:"#34445d",timeVisible:true,secondsVisible:false},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:true,handleScale:true});
  const candleSeries=marketChart.addCandlestickSeries({upColor:"#16a34a",downColor:"#ef4444",borderUpColor:"#16a34a",borderDownColor:"#ef4444",wickUpColor:"#16a34a",wickDownColor:"#ef4444",priceFormat:{type:"price",precision:0,minMove:1}});
  candleSeries.setData(d.velas.map(x=>({time:Math.floor(Number(x.open_time)/1000),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)})));
  candleSeries.createPriceLine({price:Number(d.precio_actual),color:"#facc15",lineWidth:1,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title:"Actual"});
