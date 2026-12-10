@@ -45,7 +45,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 </div>
 <div>
 <section class="card"><h2>Distribución de cartera</h2><div class="chartbox" style="height:210px"><canvas id="portfolioChart"></canvas></div><p id="total" class="kpi">—</p><p class="muted">Valor total estimado en COP</p></section>
-<section class="card"><h2>Estado de la prueba</h2><p id="session-state" class="muted">Comprobando sesión…</p><p id="last-result" class="muted">Sin simulaciones en esta carga.</p><p class="muted">Órdenes pendientes: este simulador registra ejecuciones virtuales inmediatas; no mantiene libro de órdenes pendientes.</p></section>
+<section class="card"><h2>Estado de la prueba</h2><p id="session-state" class="muted">Comprobando sesión…</p><p id="last-result" class="muted">Sin simulaciones en esta carga.</p><p id="pending-state" class="muted">El gráfico muestra únicamente órdenes GRID pendientes. Las ejecutadas pasan al historial.</p></section>
 <section class="card"><h2>Diagnóstico de niveles GRID</h2><p id="grid-diagnostic" class="muted">Pulsa “Simular GRID” para consultar los niveles calculados.</p><div class="grid"><div><div class="label">Precio de referencia</div><strong id="grid-price">—</strong></div><div><div class="label">Límite inferior</div><strong id="grid-lower">—</strong></div><div><div class="label">Nivel de compra</div><strong id="grid-buy">—</strong></div><div><div class="label">Nivel de venta</div><strong id="grid-sell">—</strong></div><div><div class="label">Límite superior</div><strong id="grid-upper">—</strong></div><div><div class="label">Distancia a compra</div><strong id="grid-buy-distance">—</strong></div><div><div class="label">Distancia a venta</div><strong id="grid-sell-distance">—</strong></div><div><div class="label">Velas analizadas</div><strong id="grid-candles">—</strong></div></div><p class="muted" id="grid-reason">Los niveles se calculan con velas horarias cerradas.</p></section>
 </div></div>
 <section class="card"><h2>Detalle técnico de la última prueba</h2><pre id="result">Aquí aparecerán el análisis, la decisión y el resultado DEMO.</pre></section>
@@ -80,6 +80,26 @@ async function market(){
  const candleSeries=marketChart.addCandlestickSeries({upColor:"#16a34a",downColor:"#ef4444",borderUpColor:"#16a34a",borderDownColor:"#ef4444",wickUpColor:"#16a34a",wickDownColor:"#ef4444",priceFormat:{type:"price",precision:0,minMove:1}});
  candleSeries.setData(d.velas.map(x=>({time:Math.floor(Number(x.open_time)/1000),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close)})));
  candleSeries.createPriceLine({price:Number(d.precio_actual),color:"#facc15",lineWidth:1,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title:"Actual"});
+ try{
+  const pending=await get("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim()));
+  const orders=pending.ordenes_pendientes||[];
+  orders.forEach(order=>{
+   const isBuy=order.tipo==="COMPRA";
+   candleSeries.createPriceLine({
+    price:Number(order.precio),
+    color:isBuy?"#22c55e":"#ef4444",
+    lineWidth:2,
+    lineStyle:LightweightCharts.LineStyle.Dashed,
+    axisLabelVisible:true,
+    title:isBuy?"COMPRA PENDIENTE":"VENTA PENDIENTE"
+   });
+  });
+  $("pending-state").textContent=orders.length
+   ?"Órdenes pendientes en el gráfico: "+orders.map(o=>o.tipo+" · "+money(o.precio)+" COP").join(" | ")+". Las ejecutadas solo aparecen en el historial."
+   :"No hay órdenes pendientes para mostrar. Las operaciones ejecutadas están únicamente en el historial.";
+ }catch(e){
+  $("pending-state").textContent="No se pudieron actualizar las órdenes pendientes: "+e.message;
+ }
  marketChart.timeScale().fitContent();
  if(lastPortfolio)drawPortfolio(lastPortfolio,d.precio_actual);
  }catch(e){$("market-time").textContent="No se pudo cargar el mercado: "+e.message;}
