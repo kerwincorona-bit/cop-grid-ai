@@ -95,6 +95,9 @@ def ejecutar_decision_demo(portafolio, decision, precio):
         objetivo_cop = objetivo_cop_alcista
     elif accion == "ACUMULAR_USDT":
         objetivo_cop = Decimal("1") - objetivo_usdt_bajista
+    elif accion == "GRID_DEMO":
+        # En mercado lateral, volver gradualmente al equilibrio 50/50.
+        objetivo_cop = Decimal("0.50")
     else:
         objetivo_cop = None
 
