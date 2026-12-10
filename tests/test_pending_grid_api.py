@@ -30,7 +30,7 @@ def test_grid_pendientes_devuelve_compra_y_venta_sin_ejecutar(monkeypatch):
         "compra_bloqueada": False,
         "venta_bloqueada": False,
     }})
-    respuesta = client.get("/grid/pendientes?sesion_id=demo-test")
+    respuesta = client.get("/grid/pendientes?sesion_id=demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef")
     assert respuesta.status_code == 200
     datos = respuesta.json()
     assert [orden["tipo"] for orden in datos["ordenes_pendientes"]] == [
@@ -47,7 +47,7 @@ def test_grid_pendientes_oculta_nivel_ya_ejecutado(monkeypatch):
         "compra_bloqueada": True,
         "venta_bloqueada": False,
     }})
-    respuesta = client.get("/grid/pendientes?sesion_id=demo-test")
+    respuesta = client.get("/grid/pendientes?sesion_id=demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef")
     assert respuesta.status_code == 200
     assert [orden["tipo"] for orden in respuesta.json()["ordenes_pendientes"]] == [
         "VENTA"
@@ -56,6 +56,6 @@ def test_grid_pendientes_oculta_nivel_ya_ejecutado(monkeypatch):
 
 def test_grid_pendientes_sesion_nueva_muestra_ambos_niveles(monkeypatch):
     preparar_pendientes(monkeypatch, {})
-    respuesta = client.get("/grid/pendientes?sesion_id=demo-nueva")
+    respuesta = client.get("/grid/pendientes?sesion_id=demo-7a2c5f44-5a4e-4d91-8e20-1e5d7c3b9a21")
     assert respuesta.status_code == 200
     assert len(respuesta.json()["ordenes_pendientes"]) == 2
