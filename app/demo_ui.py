@@ -54,7 +54,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d
 <script>
 (() => {
 const $=id=>document.getElementById(id), KEY="cop-grid-ai-demo-session-v1";
-const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(16).slice(2));
+const newId=()=>"demo-"+(crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]%16;return(c==="x"?r:(r&3|8)).toString(16)}));
 $("session").value=localStorage.getItem(KEY)||newId();localStorage.setItem(KEY,$("session").value);
 let marketChart=null,candleSeries=null,marketPriceLine=null,pendingPriceLines=[],marketHasInitialData=false,portfolioChart=null,lastPortfolio=null,lastAnalysis=null,marketInterval="5s";
 let autoEnabled=false,autoTimer=null,marketTimer=null,runBusy=false,autoStarted=false,marketBusy=false,bookBusy=false;
