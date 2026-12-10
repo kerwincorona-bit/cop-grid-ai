@@ -87,7 +87,7 @@ async function market(){
  }
  try{
   // El cálculo de niveles GRID consulta velas horarias: actualizarlo cada
-  // cada 5 segundos sería innecesario y aumentaría la carga sobre Binance.
+  // actualizar cada 5 segundos sería innecesario y aumentaría la carga sobre Binance.
   if(Date.now()-pendingFetchedAt>=5000){
    const pending=await get("/grid/pendientes?sesion_id="+encodeURIComponent($("session").value.trim()));
    pendingOrders=pending.ordenes_pendientes||[];
