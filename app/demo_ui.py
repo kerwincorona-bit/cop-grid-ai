@@ -65,7 +65,7 @@ async function backgroundStatus(){
   backgroundConfigured=!!d.configurado;
   if(!backgroundConfigured)return;
   if(d.existe){
-   const price=Number(($("price").textContent||"").replace(/[^0-9,.-]/g,"").replace(/\\./g,"").replace(",", "."))||0;
+   const price=Number(($("price").textContent||"").replace(/[^0-9,.-]/g,"").replace(/\./g,"").replace(",", "."))||0;
    drawPortfolio(d.portafolio,price);
    if(!autoEnabled)$("auto-state").textContent="Sesión DEMO del servidor configurada. La simulación se ejecuta fuera del navegador cuando el trabajador está desplegado.";
    $("auto-last").textContent="Historial del servidor: "+(d.historial_total||0)+" operaciones · Persistencia: "+(d.persistencia||"pendiente")+".";
