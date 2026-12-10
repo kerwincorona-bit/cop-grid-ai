@@ -277,3 +277,19 @@ def test_rebalanceo_adaptativo_con_slippage_respeta_limites():
     assert resultado["operacion"] in ("VENTA_USDT_DEMO", "NINGUNA")
     if resultado["operacion"] != "NINGUNA":
         assert Decimal("0.40") <= resultado["porcentaje_cop"] <= Decimal("0.60")
+
+
+def test_rebalanceo_con_step_size_no_cruza_limite_cop():
+    portafolio = crear_portafolio(750000, Decimal("62.5"))
+    decision = crear_decision("ACUMULAR_COP")
+    resultado = ejecutar_decision_demo(
+        portafolio, decision, 4000,
+        slippage=Decimal("0.0005"),
+        reglas_simbolo={
+            "min_qty": Decimal("0.001"),
+            "step_size": Decimal("0.001"),
+            "min_notional": Decimal("10"),
+        },
+    )
+    assert resultado["operacion"] == "COMPRA_USDT_DEMO"
+    assert Decimal("0.40") <= resultado["porcentaje_cop"] <= Decimal("0.60")
