@@ -319,7 +319,14 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60):
     })
     if not isinstance(datos, list):
         raise RuntimeError("Binance devolvió operaciones agregadas inválidas")
-    velas = {}
+    # El endpoint limita la respuesta a 1.000 operaciones. Si se alcanza
+    # el límite, no podemos asegurar que la ventana esté completa.
+    if len(datos) >= 1000:
+        raise RuntimeError(
+            "Hay demasiadas operaciones para cubrir toda la ventana de 1 segundo; "
+            "reduce el periodo consultado"
+        )
+    velas = {};
     for trade in datos:
         if not isinstance(trade, dict):
             raise RuntimeError("Binance devolvió una operación inválida")
