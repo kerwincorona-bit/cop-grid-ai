@@ -64,10 +64,14 @@ async function backgroundStatus(){
   const d=await get("/background/status");
   backgroundConfigured=!!d.configurado;
   if(!backgroundConfigured)return;
+  $("auto-toggle").disabled=true;
+  $("auto-toggle").textContent="Automático en servidor";
   if(d.existe){
    const price=Number(($("price").textContent||"").replace(/[^0-9,.-]/g,"").replace(/\./g,"").replace(",", "."))||0;
    drawPortfolio(d.portafolio,price);
-   if(!autoEnabled)$("auto-state").textContent="Sesión DEMO del servidor configurada. La simulación se ejecuta fuera del navegador cuando el trabajador está desplegado.";
+   const tick=d.ultimo_ciclo_utc?Date.parse(d.ultimo_ciclo_utc):0;
+   const reciente=tick>0&&(Date.now()-tick)<15000;
+   if(!autoEnabled)$("auto-state").textContent=reciente?"Trabajador del servidor activo · último ciclo confirmado hace menos de 15 segundos.":"Sesión del servidor disponible; no se ha confirmado un ciclo reciente del trabajador.";
    $("auto-last").textContent="Historial del servidor: "+(d.historial_total||0)+" operaciones · Persistencia: "+(d.persistencia||"pendiente")+".";
   }else if(!autoEnabled){
    $("auto-state").textContent="Trabajador del servidor configurado; esperando su primer ciclo DEMO.";
