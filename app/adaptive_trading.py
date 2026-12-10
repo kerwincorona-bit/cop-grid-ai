@@ -5,6 +5,7 @@ Nunca ejecuta órdenes reales.
 """
 
 from decimal import Decimal, InvalidOperation
+from datetime import datetime, timedelta, timezone
 
 from app.config import (
     ALCISTA_COP_PERCENT,
@@ -20,6 +21,9 @@ from app.paper_trading import (
 
 
 COMISION_DEMO = Decimal("0.001")
+TOLERANCIA_REBALANCEO = Decimal("0.02")
+MINIMO_REBALANCEO_COP = Decimal("1000")
+INTERVALO_MINIMO_REBALANCEO = timedelta(seconds=60)
 
 
 def _decimal_config(valor, nombre):
@@ -99,7 +103,13 @@ def ejecutar_decision_demo(portafolio, decision, precio):
 
     if objetivo_cop is not None:
         valor_cop = valoracion["cop"]
-        diferencia = objetivo_cop * total - valor_cop
+        porcentaje_cop_actual = valor_cop / total
+        desviacion = abs(porcentaje_cop_actual - objetivo_cop)
+        if desviacion <= TOLERANCIA_REBALANCEO:
+            estado = "DENTRO_BANDA_TOLERANCIA"
+            diferencia = Decimal("0")
+        else:
+            diferencia = objetivo_cop * total - valor_cop
 
         if diferencia > 0:
             # Vender USDT aumenta COP; la comisión reduce el valor total.
@@ -108,20 +118,48 @@ def ejecutar_decision_demo(portafolio, decision, precio):
                 raise ValueError("Factor de comisión inválido")
             valor_usdt_a_vender = diferencia / divisor
             cantidad_usdt = valor_usdt_a_vender / precio
-            if cantidad_usdt > 0:
-                vender_usdt(portafolio, precio, cantidad_usdt, COMISION_DEMO)
-                operacion = "VENTA_USDT_DEMO"
-                estado = "OPERACION_SIMULADA"
+            if valor_usdt_a_vender < MINIMO_REBALANCEO_COP:
+                estado = "IMPORTE_INFERIOR_MINIMO"
+            elif cantidad_usdt > 0:
+                ultimo = portafolio.get("ultimo_rebalanceo_utc")
+                ahora = datetime.now(timezone.utc)
+                try:
+                    ultimo_dt = datetime.fromisoformat(ultimo) if ultimo else None
+                    if ultimo_dt and ultimo_dt.tzinfo is None:
+                        ultimo_dt = ultimo_dt.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    ultimo_dt = ahora
+                if ultimo_dt and ahora - ultimo_dt < INTERVALO_MINIMO_REBALANCEO:
+                    estado = "INTERVALO_MINIMO_NO_CUMPLIDO"
+                else:
+                    vender_usdt(portafolio, precio, cantidad_usdt, COMISION_DEMO)
+                    portafolio["ultimo_rebalanceo_utc"] = ahora.isoformat()
+                    operacion = "VENTA_USDT_DEMO"
+                    estado = "OPERACION_SIMULADA"
         elif diferencia < 0:
             # Comprar USDT reduce COP; la comisión reduce el valor total.
             divisor = Decimal("1") - objetivo_cop * COMISION_DEMO
             if divisor <= 0:
                 raise ValueError("Factor de comisión inválido")
             cantidad_cop = (-diferencia) / divisor
-            if cantidad_cop > 0:
-                comprar_usdt(portafolio, precio, cantidad_cop, COMISION_DEMO)
-                operacion = "COMPRA_USDT_DEMO"
-                estado = "OPERACION_SIMULADA"
+            if cantidad_cop < MINIMO_REBALANCEO_COP:
+                estado = "IMPORTE_INFERIOR_MINIMO"
+            elif cantidad_cop > 0:
+                ultimo = portafolio.get("ultimo_rebalanceo_utc")
+                ahora = datetime.now(timezone.utc)
+                try:
+                    ultimo_dt = datetime.fromisoformat(ultimo) if ultimo else None
+                    if ultimo_dt and ultimo_dt.tzinfo is None:
+                        ultimo_dt = ultimo_dt.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    ultimo_dt = ahora
+                if ultimo_dt and ahora - ultimo_dt < INTERVALO_MINIMO_REBALANCEO:
+                    estado = "INTERVALO_MINIMO_NO_CUMPLIDO"
+                else:
+                    comprar_usdt(portafolio, precio, cantidad_cop, COMISION_DEMO)
+                    portafolio["ultimo_rebalanceo_utc"] = ahora.isoformat()
+                    operacion = "COMPRA_USDT_DEMO"
+                    estado = "OPERACION_SIMULADA"
         else:
             estado = "OBJETIVO_COP_CUMPLIDO"
 
