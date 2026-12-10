@@ -102,25 +102,21 @@ def test_no_vende_si_ya_esta_en_objetivo_alcista():
     assert len(portafolio["historial"]) == 0
 
 
-@pytest.mark.parametrize(
-    "accion",
-    [
-        "GRID_DEMO",
-        "ESPERAR",
-    ],
-)
-def test_no_opera_en_grid_ni_espera(accion):
-    portafolio = crear_portafolio(
-        750000,
-        Decimal("62.5"),
-    )
-
+def test_grid_lateral_rebalancea_hacia_50_50():
+    portafolio = crear_portafolio(750000, Decimal("62.5"))
     resultado = ejecutar_decision_demo(
-        portafolio,
-        crear_decision(accion),
-        4000,
+        portafolio, crear_decision("GRID_DEMO"), 4000
     )
+    assert resultado["operacion"] == "COMPRA_USDT_DEMO"
+    assert abs(resultado["porcentaje_cop"] - Decimal("0.50")) < PRECISION
+    assert resultado["operaciones_reales"] is False
 
+
+def test_esperar_no_modifica_portafolio():
+    portafolio = crear_portafolio(750000, Decimal("62.5"))
+    resultado = ejecutar_decision_demo(
+        portafolio, crear_decision("ESPERAR"), 4000
+    )
     assert resultado["operacion"] == "NINGUNA"
     assert len(portafolio["historial"]) == 0
     assert resultado["operaciones_reales"] is False
