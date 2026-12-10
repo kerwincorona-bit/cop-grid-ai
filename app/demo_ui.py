@@ -230,7 +230,8 @@ function stopAutomatic(){
 $("auto-toggle").addEventListener("click",()=>{if(autoEnabled)stopAutomatic();else startAutomatic();});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&autoEnabled){automaticTick();}});
 
-backgroundStatus();setInterval(backgroundStatus,5000);\nrefreshAnalysis();setInterval(refreshAnalysis,30000);
+backgroundStatus();setInterval(backgroundStatus,5000);
+refreshAnalysis();setInterval(refreshAnalysis,30000);
 market().then(async()=>{await sessionState();if(!backgroundConfigured){$("auto-toggle").textContent="Reanudar automático";$("auto-state").textContent="Pausado por seguridad · pulsa Reanudar automático cuando quieras iniciar la simulación DEMO.";}});
 book();
 marketTimer=setInterval(market,5000);
