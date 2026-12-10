@@ -4,7 +4,7 @@ Solo modifica el portafolio virtual.
 Nunca ejecuta órdenes reales.
 """
 
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from datetime import datetime, timedelta, timezone
 
 from app.config import (
@@ -39,7 +39,7 @@ def _decimal_config(valor, nombre):
     return numero
 
 
-def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0")):
+def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), reglas_simbolo=None):
     """Rebalancea hacia el objetivo del régimen, respetando límites COP."""
 
     if not isinstance(portafolio, dict):
@@ -72,6 +72,14 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0")):
         raise ValueError("El precio o deslizamiento no es válido")
     precio_compra = precio * (Decimal("1") + slippage)
     precio_venta = precio * (Decimal("1") - slippage)
+    reglas = reglas_simbolo or {"min_qty": Decimal("0"), "step_size": Decimal("0.00000001"), "min_notional": Decimal("0")}
+    if not isinstance(reglas, dict):
+        raise ValueError("Filtros del símbolo inválidos")
+    min_qty = _decimal_config(reglas.get("min_qty", 0), "min_qty")
+    step_size = _decimal_config(reglas.get("step_size", "0.00000001"), "step_size")
+    min_notional = _decimal_config(reglas.get("min_notional", 0), "min_notional")
+    if min_qty < 0 or step_size <= 0 or min_notional < 0:
+        raise ValueError("Filtros del símbolo inválidos")
 
     valoracion = valorar_portafolio(portafolio, precio)
     total = valoracion["valor_total_cop"]
@@ -126,8 +134,9 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0")):
                 raise ValueError("Factor de comisión inválido")
             valor_usdt_a_vender = diferencia / divisor
             cantidad_usdt = valor_usdt_a_vender / precio
-            if valor_usdt_a_vender < MINIMO_REBALANCEO_COP:
-                estado = "IMPORTE_INFERIOR_MINIMO"
+            cantidad_usdt = (cantidad_usdt / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
+            if valor_usdt_a_vender < MINIMO_REBALANCEO_COP or cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional:
+                estado = "IMPORTE_INFERIOR_MINIMO_O_REGLAS_SIMBOLO"
             elif cantidad_usdt > 0:
                 ultimo = portafolio.get("ultimo_rebalanceo_utc")
                 ahora = datetime.now(timezone.utc)
@@ -151,9 +160,12 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0")):
             if divisor <= 0:
                 raise ValueError("Factor de comisión inválido")
             cantidad_cop = (-diferencia) / divisor
-            if cantidad_cop < MINIMO_REBALANCEO_COP:
-                estado = "IMPORTE_INFERIOR_MINIMO"
+            cantidad_bruta = (cantidad_cop / precio_compra / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
+            notional_compra = cantidad_bruta * precio_compra
+            if cantidad_cop < MINIMO_REBALANCEO_COP or cantidad_bruta < min_qty or notional_compra < min_notional:
+                estado = "IMPORTE_INFERIOR_MINIMO_O_REGLAS_SIMBOLO"
             elif cantidad_cop > 0:
+                cantidad_cop = notional_compra
                 ultimo = portafolio.get("ultimo_rebalanceo_utc")
                 ahora = datetime.now(timezone.utc)
                 try:
