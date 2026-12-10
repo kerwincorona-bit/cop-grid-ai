@@ -69,6 +69,7 @@ async function backgroundStatus(){
   $("simulate").disabled=true;
   $("grid").disabled=true;
   $("session").disabled=true;
+  $("session-state").textContent="Sesión automática gestionada por el servidor · "+(d.persistencia||"persistencia pendiente")+".";
   if(d.existe){
    const price=Number(($("price").textContent||"").replace(/[^0-9,.-]/g,"").replace(/\./g,"").replace(",", "."))||0;
    drawPortfolio(d.portafolio,price);
