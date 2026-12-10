@@ -18,7 +18,9 @@ h1{margin:0;font-size:24px}header p,.muted{color:#9caec7;margin:5px 0}
 input{width:100%;background:#0b1424;color:#fff;border:1px solid #34445d;border-radius:9px;padding:11px;font-size:15px}
 label{display:block;margin:10px 0 5px;font-size:13px;color:#cbd5e1}
 button{border:0;border-radius:9px;padding:12px;background:#2563eb;color:white;font-weight:700}\nbutton.refresh-success{background:#15803d!important;color:#fff}\nbutton.refresh-error{background:#b91c1c!important;color:#fff}
-button.alt{background:#334155}.buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button.alt{background:#334155}
+button#refresh.refresh-success{background:#15803d!important;color:#fff}
+button#refresh.refresh-error{background:#b91c1c!important;color:#fff}.buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .chartbox{height:440px;position:relative}.scroll{overflow:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #26364f;white-space:nowrap}th{color:#9caec7}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1;background:#080f1d;padding:10px;border-radius:8px;font-size:11px}
