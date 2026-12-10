@@ -51,10 +51,18 @@ jobs:
           test -n "$ANDROID_KEY_PASSWORD"
           gradle --no-daemon assembleRelease
 
+      - name: Locate and prepare APK
+        working-directory: android-app
+        run: |
+          APK_PATH="$(find app/build/outputs/apk -type f -name '*.apk' | head -n 1)"
+          test -n "$APK_PATH"
+          cp "$APK_PATH" "$GITHUB_WORKSPACE/GRID-AI-Android.apk"
+          test -s "$GITHUB_WORKSPACE/GRID-AI-Android.apk"
+
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: GRID-AI-Android-APK
-          path: android-app/app/build/outputs/apk/release/app-release.apk
+          path: GRID-AI-Android.apk
           if-no-files-found: error
           retention-days: 30
