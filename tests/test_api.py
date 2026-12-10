@@ -464,7 +464,7 @@ def test_historial_sesion_paginado(monkeypatch):
         for i in range(3)
     ]
     monkeypatch.setattr(main, "cargar_portafolio", lambda session_id: portafolio)
-    respuesta = client.get("/sesion/demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef/historial?limite=2&desplazamiento=1")
+    respuesta = client.get("/sesion/demo-3f9fcf6f-2da6-47f2-9dc2-d7bba61523ef/historial?limite=2&desplazamiento=2")
     assert respuesta.status_code == 200
     datos = respuesta.json()
     assert datos["total"] == 3
