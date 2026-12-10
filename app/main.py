@@ -44,6 +44,8 @@ def _validar_saldos(solicitud):
         or solicitud.usdt_valor_cop < 0
     ):
         raise ValueError("Los saldos iniciales deben ser válidos y no negativos")
+    if solicitud.cop > Decimal("1000000000000000") or solicitud.usdt_valor_cop > Decimal("1000000000000000"):
+        raise ValueError("El capital inicial supera el límite máximo permitido para DEMO")
     if solicitud.cop == 0 and solicitud.usdt_valor_cop == 0:
         raise ValueError("El portafolio necesita capital inicial")
     if (
