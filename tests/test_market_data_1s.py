@@ -55,3 +55,23 @@ def test_rechaza_ventana_si_binance_alcanza_el_limite_de_1000_operaciones():
     with patch("app.market_data._consultar", return_value=trades):
         with pytest.raises(RuntimeError, match="demasiadas operaciones"):
             obtener_velas_un_segundo(segundos=60)
+
+
+def test_agrega_operaciones_en_velas_de_cinco_segundos():
+    import time
+    base_ms = (int(time.time() * 1000) // 1000) * 1000 - 10000
+    trades = [
+        {"a": 1, "p": "4000", "q": "2", "T": base_ms + 500},
+        {"a": 2, "p": "4003", "q": "1", "T": base_ms + 4200},
+        {"a": 3, "p": "3998", "q": "4", "T": base_ms + 6200},
+    ]
+    with patch("app.market_data._consultar", return_value=trades):
+        velas = obtener_velas_un_segundo(segundos=20, tamano_vela=5)
+    assert len(velas) == 2
+    assert velas[0]["open"] == Decimal("4000")
+    assert velas[0]["high"] == Decimal("4003")
+    assert velas[0]["close"] == Decimal("4003")
+    assert velas[0]["volume"] == Decimal("3")
+    assert velas[0]["close_time"] == velas[0]["open_time"] + 4999
+    assert velas[1]["open"] == Decimal("3998")
+    assert velas[1]["volume"] == Decimal("4")
