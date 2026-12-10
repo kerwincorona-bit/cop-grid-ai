@@ -562,9 +562,7 @@ def _configuracion_worker_demo():
 def background_tick(request: Request):
     """Ciclo automático DEMO protegido para el proceso de segundo plano."""
     sesion_id, token = _configuracion_worker_demo()
-    autorizacion = request.headers.get("authorization", "")
-    if not hmac.compare_digest(autorizacion, "Bearer " + token):
-        raise HTTPException(status_code=401, detail="No autorizado")
+    _validar_token_worker(request, token)
     try:
         cop = Decimal(os.getenv("DEMO_INITIAL_COP", str(INITIAL_COP)))
         usdt_valor_cop = Decimal(
@@ -583,14 +581,31 @@ def background_tick(request: Request):
         raise HTTPException(status_code=503, detail="Configuración de capital DEMO inválida.") from error
 
 
+def _validar_token_worker(request: Request, token: str):
+    autorizacion = request.headers.get("authorization", "")
+    if not hmac.compare_digest(autorizacion, "Bearer " + token):
+        raise HTTPException(status_code=401, detail="No autorizado")
+
+
 @app.get("/background/status")
-def background_status():
-    """Estado de solo lectura de la sesión gestionada por el trabajador."""
+def background_status(request: Request):
+    """Estado DEMO; los saldos e historial requieren el token del trabajador."""
     try:
-        sesion_id, _ = _configuracion_worker_demo()
+        sesion_id, token = _configuracion_worker_demo()
     except HTTPException:
         return {
             "configurado": False,
+            "autorizado": False,
+            "existe": False,
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
+    if not hmac.compare_digest(
+        request.headers.get("authorization", ""), "Bearer " + token
+    ):
+        return {
+            "configurado": True,
+            "autorizado": False,
             "existe": False,
             "modo": "DEMO",
             "operaciones_reales": False,
@@ -611,6 +626,7 @@ def background_status():
     historial_total = len(portafolio["historial"])
     return {
         "configurado": True,
+        "autorizado": True,
         "existe": True,
         "portafolio": {**portafolio, "historial": portafolio["historial"][-100:]},
         "historial_total": historial_total,
@@ -622,8 +638,9 @@ def background_status():
 
 
 @app.get("/background/pending")
-def background_pending():
-    """Órdenes GRID pendientes de la sesión automática del servidor."""
-    sesion_id, _ = _configuracion_worker_demo()
+def background_pending(request: Request):
+    """Órdenes GRID pendientes; requiere el token de lectura del trabajador."""
+    sesion_id, token = _configuracion_worker_demo()
+    _validar_token_worker(request, token)
     resultado = grid_ordenes_pendientes(sesion_id)
     return resultado
