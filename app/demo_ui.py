@@ -171,7 +171,7 @@ async function run(path,body){
  $("status").textContent="Consulta completada · "+new Date().toLocaleTimeString("es-CO");
  return d;
  }catch(e){$("status").textContent="No se completó: "+e.message;show({error:e.message});return null;}
- finally{runBusy=false;["analyze","simulate","grid","refresh","auto-toggle"].forEach(x=>$(x).disabled=false);}
+ finally{runBusy=false;["analyze","simulate","grid","refresh"].forEach(x=>$(x).disabled=false);$("auto-toggle").disabled=backgroundConfigured;}
 }
 function payload(){const cop=$("cop").value,usdt=$("usdt").value,id=$("session").value.trim();if(!cop||!usdt||!id||Number(cop)<0||Number(usdt)<0||(!Number(cop)&&!Number(usdt))){$("status").textContent="Revisa los saldos y la sesión.";return null;}localStorage.setItem(KEY,id);return {cop,usdt_valor_cop:usdt,sesion_id:id};}
 $("session").addEventListener("change",()=>{localStorage.setItem(KEY,$("session").value.trim());sessionState();});
