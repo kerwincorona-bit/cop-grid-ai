@@ -435,8 +435,10 @@ def simular(solicitud: SimulacionRequest):
                 # En transición, la falta de un rango fiable no bloquea
                 # la simulación: se conserva el portafolio y no se opera.
                 logger.warning(
-                    "GRID condicional omitido: no hay un rango válido"
+                    "GRID condicional omitido: no hay un rango o filtros válidos"
                 )
+                rango = None
+                reglas_simbolo = None
                 decision["accion"] = "ESPERAR"
                 decision["explicacion"] = (
                     "Transición: no hay un rango GRID fiable; "
@@ -471,7 +473,7 @@ def simular(solicitud: SimulacionRequest):
                 else:
                     simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango, reglas_simbolo)
             elif rango is not None:
-                simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango)
+                simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango, reglas_simbolo)
             else:
                 simulacion = ejecutar_decision_demo(
                     portafolio=portafolio,
