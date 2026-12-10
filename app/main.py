@@ -214,6 +214,48 @@ def resumen_sesion_demo(sesion_id: str):
         _respuesta_error(error)
 
 
+@app.get("/grid/pendientes")
+def grid_ordenes_pendientes(sesion_id: str = Query(..., min_length=1, max_length=80)):
+    """Devuelve solo niveles GRID aún pendientes; es una consulta de solo lectura."""
+    try:
+        if not sesion_id.strip():
+            raise ValueError("Identificador inválido")
+        precio = obtener_precio_cerrado()
+        rango = obtener_rango_grid_binance(
+            simbolo="USDTCOP", intervalo="1h", limite=100
+        )
+        try:
+            portafolio = cargar_portafolio(sesion_id)
+        except ValueError as error:
+            if str(error) != "Portafolio no encontrado":
+                raise
+            portafolio = {}
+        estado = portafolio.get("grid_estado") or {}
+        pendientes = []
+        if not estado.get("compra_bloqueada", False):
+            pendientes.append({
+                "tipo": "COMPRA",
+                "precio": rango["nivel_compra"],
+                "estado": "PENDIENTE",
+            })
+        if not estado.get("venta_bloqueada", False):
+            pendientes.append({
+                "tipo": "VENTA",
+                "precio": rango["nivel_venta"],
+                "estado": "PENDIENTE",
+            })
+        return {
+            "sesion_id": sesion_id,
+            "precio_referencia": precio,
+            "rango_grid": rango,
+            "ordenes_pendientes": pendientes,
+            "modo": "DEMO",
+            "operaciones_reales": False,
+        }
+    except (ValueError, RuntimeError, OSError, psycopg.Error) as error:
+        _respuesta_error(error)
+
+
 @app.get("/analisis")
 def analisis():
     try:
