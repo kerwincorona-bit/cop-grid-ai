@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 import logging
+import time
+from collections import defaultdict, deque
 from decimal import Decimal
 from uuid import uuid4
 import psycopg
@@ -21,6 +23,7 @@ from app.demo_ui import DEMO_HTML
 
 
 logger = logging.getLogger(__name__)
+_rate_buckets = defaultdict(deque)
 
 
 app = FastAPI(
@@ -28,6 +31,28 @@ app = FastAPI(
     description="Bot adaptativo USDTCOP en simulación DEMO",
     version="0.7.0",
 )
+
+
+@app.middleware("http")
+async def limitar_solicitudes(request: Request, call_next):
+    # Limitador por IP y ruta, en memoria; evita ráfagas accidentales y
+    # abuso básico sin confiar en cabeceras X-Forwarded-For no verificadas.
+    ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    mutating = request.method in ("POST", "PUT", "PATCH", "DELETE")
+    clave = (ip, "mutacion" if mutating else "lectura")
+    ventana = _rate_buckets[clave]
+    while ventana and now - ventana[0] >= 60:
+        ventana.popleft()
+    limite = 12 if mutating else 120
+    if len(ventana) >= limite:
+        return JSONResponse(status_code=429, content={"detail": "Demasiadas solicitudes. Espera un minuto e inténtalo de nuevo."}, headers={"Retry-After": "60"})
+    ventana.append(now)
+    if len(_rate_buckets) > 2000:
+        for llave in list(_rate_buckets):
+            if not _rate_buckets[llave] or now - _rate_buckets[llave][-1] >= 120:
+                _rate_buckets.pop(llave, None)
+    return await call_next(request)
 
 
 class SimulacionRequest(BaseModel):
@@ -54,6 +79,14 @@ def _validar_saldos(solicitud):
         or len(solicitud.sesion_id) > 80
     ):
         raise ValueError("El identificador de sesión debe tener entre 1 y 80 caracteres")
+
+
+def _anotar_historial_nuevo(portafolio, inicio, regimen, estrategia):
+    ahora = datetime.now(timezone.utc).isoformat()
+    for operacion in portafolio["historial"][inicio:]:
+        operacion.setdefault("fecha_utc", ahora)
+        operacion.setdefault("regimen", regimen)
+        operacion.setdefault("estrategia", estrategia)
 
 
 def _crear_portafolio_inicial(solicitud, precio):
@@ -381,6 +414,7 @@ def simular(solicitud: SimulacionRequest):
         inicial = _crear_portafolio_inicial(solicitud, precio)
 
         def ejecutar(portafolio):
+            inicio_historial = len(portafolio["historial"])
             if rango is not None and accion == "GRID_DEMO":
                 # En lateral primero corrige desviaciones grandes al 50/50.
                 # Si no requiere rebalanceo, conserva la operativa GRID.
@@ -390,15 +424,23 @@ def simular(solicitud: SimulacionRequest):
                     precio=precio,
                 )
                 if equilibrio.get("operacion") != "NINGUNA":
-                    return equilibrio
-                return _ejecutar_grid_con_rango(portafolio, precio, rango)
-            if rango is not None:
-                return _ejecutar_grid_con_rango(portafolio, precio, rango)
-            return ejecutar_decision_demo(
-                portafolio=portafolio,
-                decision=decision,
-                precio=precio,
+                    simulacion = equilibrio
+                else:
+                    simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango)
+            elif rango is not None:
+                simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango)
+            else:
+                simulacion = ejecutar_decision_demo(
+                    portafolio=portafolio,
+                    decision=decision,
+                    precio=precio,
+                )
+            _anotar_historial_nuevo(
+                portafolio, inicio_historial,
+                resultado["analisis"].get("regimen", "NO_DEFINIDO"),
+                decision.get("accion", "ADAPTATIVA"),
             )
+            return simulacion
 
         simulacion = ejecutar_sesion_demo(
             solicitud.sesion_id, inicial, ejecutar
@@ -429,7 +471,10 @@ def simular_grid(solicitud: SimulacionRequest):
         inicial = _crear_portafolio_inicial(solicitud, precio)
 
         def ejecutar(portafolio):
-            return _ejecutar_grid_con_rango(portafolio, precio, rango)
+            inicio_historial = len(portafolio["historial"])
+            simulacion = _ejecutar_grid_con_rango(portafolio, precio, rango)
+            _anotar_historial_nuevo(portafolio, inicio_historial, "MANUAL", "GRID")
+            return simulacion
 
         simulacion = ejecutar_sesion_demo(
             solicitud.sesion_id, inicial, ejecutar
