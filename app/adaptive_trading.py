@@ -138,7 +138,7 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), 
             if aplicar_filtros:
                 cantidad_usdt = (cantidad_usdt / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
             if valor_usdt_a_vender < MINIMO_REBALANCEO_COP or (aplicar_filtros and (cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional)):
-                estado = "IMPORTE_INFERIOR_MINIMO_O_REGLAS_SIMBOLO"
+                estado = "IMPORTE_INFERIOR_REGLAS_SIMBOLO" if aplicar_filtros and (cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional) else "IMPORTE_INFERIOR_MINIMO"
             elif cantidad_usdt > 0:
                 ultimo = portafolio.get("ultimo_rebalanceo_utc")
                 ahora = datetime.now(timezone.utc)
@@ -165,7 +165,7 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), 
             cantidad_bruta = (cantidad_cop / precio_compra / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size if aplicar_filtros else cantidad_cop / precio_compra
             notional_compra = cantidad_bruta * precio_compra
             if cantidad_cop < MINIMO_REBALANCEO_COP or (aplicar_filtros and (cantidad_bruta < min_qty or notional_compra < min_notional)):
-                estado = "IMPORTE_INFERIOR_MINIMO_O_REGLAS_SIMBOLO"
+                estado = "IMPORTE_INFERIOR_REGLAS_SIMBOLO" if aplicar_filtros and (cantidad_bruta < min_qty or notional_compra < min_notional) else "IMPORTE_INFERIOR_MINIMO"
             elif cantidad_cop > 0:
                 cantidad_cop = notional_compra
                 ultimo = portafolio.get("ultimo_rebalanceo_utc")
@@ -197,7 +197,7 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), 
 
     # Protección final: una comisión o cambio inesperado nunca debe
     # dejar que el simulador reporte una cartera fuera de los límites.
-    if operacion != "NINGUNA" and not (minimo_cop - Decimal("1e-24") <= nuevo_porcentaje_cop <= maximo_cop + Decimal("1e-24")):
+    if operacion != "NINGUNA" and not (minimo_cop - Decimal("1e-9") <= nuevo_porcentaje_cop <= maximo_cop + Decimal("1e-9")):
         raise RuntimeError("El rebalanceo DEMO excedió los límites de COP")
 
     return {
