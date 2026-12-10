@@ -225,6 +225,7 @@ def ejecutar_sesion_demo(
             f"SELECT datos FROM portafolios WHERE id = {marcador}",
             (portafolio_id,),
         ).fetchone()
+        datos_anteriores = fila[0] if fila is not None else None
         if fila is None:
             portafolio = {
                 **portafolio_inicial,
@@ -235,7 +236,11 @@ def ejecutar_sesion_demo(
 
         resultado = operacion(portafolio)
         _validar_demo(portafolio)
-        _guardar_en_conexion(conexion, portafolio, portafolio_id)
+        datos_nuevos = json.dumps(portafolio, default=_serializar, ensure_ascii=False)
+        # Evita reescribir el JSON completo en cada ciclo de 5 segundos cuando
+        # el precio no activa niveles y la estrategia no modifica la cartera.
+        if datos_nuevos != datos_anteriores:
+            _guardar_en_conexion(conexion, portafolio, portafolio_id)
         conexion.commit()
         return resultado
     except Exception:
