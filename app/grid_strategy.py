@@ -206,6 +206,7 @@ def ejecutar_grid_demo(
             notional_compra = cantidad_bruta * precio_compra
             if cantidad_bruta < min_qty or notional_compra < min_notional:
                 cantidad_bruta = Decimal("0")
+                notional_compra = Decimal("0")
             cantidad_cop = notional_compra
         if cantidad_cop > 0:
             comprar_usdt(portafolio, precio_compra, cantidad_cop, COMISION_GRID)
