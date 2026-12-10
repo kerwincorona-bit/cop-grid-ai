@@ -114,6 +114,14 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), 
     else:
         objetivo_cop = None
 
+    # Con stepSize real, redondear hacia abajo deja una pequeña diferencia.
+    # No apuntar al borde exacto: mantener 0.1 pp de margen de seguridad.
+    if aplicar_filtros and objetivo_cop is not None:
+        if objetivo_cop >= maximo_cop:
+            objetivo_cop = maximo_cop - Decimal("0.001")
+        elif objetivo_cop <= minimo_cop:
+            objetivo_cop = minimo_cop + Decimal("0.001")
+
     operacion = "NINGUNA"
     estado = "ESPERAR_SENAL"
 
