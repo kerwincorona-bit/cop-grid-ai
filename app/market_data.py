@@ -314,10 +314,14 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60, tamano_vela=1):
         raise ValueError("El periodo debe estar entre 1 y 120 segundos")
     if isinstance(tamano_vela, bool) or not isinstance(tamano_vela, int) or tamano_vela not in (1, 5):
         raise ValueError("El tamaño de vela debe ser 1 o 5 segundos")
-    fin_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    ahora_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    ancho_ms = tamano_vela * 1000
+    # Cerrar la ventana en el último límite completo para no publicar
+    # una vela de 1s/5s que todavía está formándose.
+    fin_ms = (ahora_ms // ancho_ms) * ancho_ms
     inicio_ms = fin_ms - segundos * 1000
     datos = _consultar("/api/v3/aggTrades", {
-        "symbol": simbolo, "startTime": inicio_ms, "endTime": fin_ms, "limit": 1000
+        "symbol": simbolo, "startTime": inicio_ms, "endTime": fin_ms - 1, "limit": 1000
     })
     if not isinstance(datos, list):
         raise RuntimeError("Binance devolvió operaciones agregadas inválidas")
@@ -336,7 +340,7 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60, tamano_vela=1):
         precio = _a_decimal(trade.get("p"), "precio de operación")
         cantidad = _a_decimal(trade.get("q"), "cantidad de operación")
         _a_entero(trade.get("a"), "identificador de operación")
-        if tiempo < inicio_ms or tiempo > fin_ms or precio <= 0 or cantidad <= 0:
+        if tiempo < inicio_ms or tiempo >= fin_ms or precio <= 0 or cantidad <= 0:
             raise RuntimeError("Binance devolvió una operación fuera de rango")
         ancho_ms = tamano_vela * 1000
         apertura_ms = (tiempo // ancho_ms) * ancho_ms
@@ -352,4 +356,5 @@ def obtener_velas_un_segundo(simbolo="USDTCOP", segundos=60, tamano_vela=1):
             vela["low"] = min(vela["low"], precio)
             vela["close"] = precio
             vela["volume"] += cantidad
-    return [velas[t] for t in sorted(velas)]
+    # Defensa adicional: solo intervalos completamente cerrados.
+    return [velas[t] for t in sorted(velas) if t + ancho_ms <= fin_ms]
