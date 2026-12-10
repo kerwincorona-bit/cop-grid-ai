@@ -473,6 +473,7 @@ def simular(solicitud: SimulacionRequest):
                     portafolio=portafolio,
                     decision=decision,
                     precio=precio,
+                    slippage=SLIPPAGE_DEMO,
                 )
             _anotar_historial_nuevo(
                 portafolio, inicio_historial,
