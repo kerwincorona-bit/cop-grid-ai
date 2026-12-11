@@ -16,6 +16,23 @@ import psycopg
 
 DB_PATH = Path("data/cop_grid_demo.db")
 TIMEOUT_SECONDS = 30
+_CAMPOS_DECIMALES_HISTORIAL = {
+    "precio",
+    "cop_utilizados",
+    "usdt_recibidos",
+    "usdt_utilizados",
+    "cop_recibidos",
+    "comision",
+    "comision_cop",
+    "costo_base_cop",
+    "ganancia_neta_cop",
+    "rentabilidad_pct",
+    "deslizamiento_estimado",
+}
+_CAMPOS_DECIMALES_PORTAFOLIO = {
+    "usdt_costo_cop",
+    "usdt_costo_conocido",
+}
 
 
 def _usar_postgres(ruta_db):
@@ -53,6 +70,7 @@ def _conectar(ruta_db=DB_PATH):
         timeout=TIMEOUT_SECONDS,
         isolation_level=None,
     )
+    conexion.execute("PRAGMA journal_mode=WAL")
     conexion.execute(f"PRAGMA busy_timeout = {TIMEOUT_SECONDS * 1000}")
     conexion.execute("PRAGMA foreign_keys = ON")
     conexion.execute(
@@ -118,6 +136,12 @@ def _deserializar(datos):
         portafolio["usdt"] = Decimal(portafolio["usdt"])
         if not portafolio["cop"].is_finite() or not portafolio["usdt"].is_finite():
             raise ValueError
+        for campo in _CAMPOS_DECIMALES_PORTAFOLIO:
+            valor = portafolio.get(campo)
+            if valor is not None:
+                portafolio[campo] = Decimal(valor)
+                if not portafolio[campo].is_finite():
+                    raise ValueError
         if portafolio["cop"] < 0 or portafolio["usdt"] < 0:
             raise ValueError
         if not isinstance(portafolio.get("historial"), list):
@@ -126,7 +150,7 @@ def _deserializar(datos):
             if not isinstance(operacion, dict):
                 raise ValueError
             for campo, valor in operacion.items():
-                if campo != "tipo" and isinstance(valor, str):
+                if campo in _CAMPOS_DECIMALES_HISTORIAL and isinstance(valor, str):
                     try:
                         operacion[campo] = Decimal(valor)
                     except (ValueError, ArithmeticError):
