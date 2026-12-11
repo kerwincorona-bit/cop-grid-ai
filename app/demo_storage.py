@@ -7,6 +7,7 @@ para desarrollo local y pruebas unitarias. Nunca permite modo REAL.
 import json
 import os
 import sqlite3
+import threading
 from decimal import Decimal
 from pathlib import Path
 from typing import Callable
@@ -16,6 +17,7 @@ import psycopg
 
 DB_PATH = Path("data/cop_grid_demo.db")
 TIMEOUT_SECONDS = 30
+_SQLITE_INIT_LOCK = threading.Lock()
 _CAMPOS_DECIMALES_HISTORIAL = {
     "precio",
     "cop_utilizados",
@@ -70,7 +72,10 @@ def _conectar(ruta_db=DB_PATH):
         timeout=TIMEOUT_SECONDS,
         isolation_level=None,
     )
-    conexion.execute("PRAGMA journal_mode=WAL")
+    with _SQLITE_INIT_LOCK:
+        modo_actual = conexion.execute("PRAGMA journal_mode").fetchone()[0]
+        if str(modo_actual).lower() != "wal":
+            conexion.execute("PRAGMA journal_mode=WAL")
     conexion.execute(f"PRAGMA busy_timeout = {TIMEOUT_SECONDS * 1000}")
     conexion.execute("PRAGMA foreign_keys = ON")
     conexion.execute(
