@@ -1,6 +1,8 @@
 name: COP GRID AI - Ciclo DEMO gratuito
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "2-59/5 * * * *"
   workflow_dispatch:
