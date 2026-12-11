@@ -1,4 +1,3 @@
-
 """Integración del cerebro adaptativo con el simulador DEMO.
 
 Solo modifica el portafolio virtual.
@@ -39,6 +38,7 @@ def ejecutar_decision_demo(
     portafolio,
     decision,
     precio,
+    rango_grid=None,
 ):
     """Ejecuta una decisión únicamente en el simulador."""
 
@@ -143,17 +143,21 @@ def ejecutar_decision_demo(
             estado = "OBJETIVO_USDT_CUMPLIDO"
 
         else:
-            cantidad_cop = diferencia / factor_compra
+            cantidad_cop = min(diferencia / factor_compra, valor_cop)
 
-            comprar_usdt(
-                portafolio,
-                precio=precio,
-                cantidad_cop=cantidad_cop,
-                comision=COMISION_DEMO,
-            )
+            if cantidad_cop <= 0:
+                operacion = "NINGUNA"
+                estado = "SIN_SALDO_COP"
+            else:
+                comprar_usdt(
+                    portafolio,
+                    precio=precio,
+                    cantidad_cop=cantidad_cop,
+                    comision=COMISION_DEMO,
+                )
 
-            operacion = "COMPRA_USDT_DEMO"
-            estado = "OPERACION_SIMULADA"
+                operacion = "COMPRA_USDT_DEMO"
+                estado = "OPERACION_SIMULADA"
 
     elif accion == "ACUMULAR_COP":
         diferencia = (
@@ -166,17 +170,36 @@ def ejecutar_decision_demo(
 
         else:
             valor_usdt_a_vender = diferencia / factor_venta
-            cantidad_usdt = valor_usdt_a_vender / precio
-
-            vender_usdt(
-                portafolio,
-                precio=precio,
-                cantidad_usdt=cantidad_usdt,
-                comision=COMISION_DEMO,
+            cantidad_usdt = min(
+                valor_usdt_a_vender / precio,
+                valoracion["usdt"],
             )
 
-            operacion = "VENTA_USDT_DEMO"
-            estado = "OPERACION_SIMULADA"
+            if cantidad_usdt <= 0:
+                operacion = "NINGUNA"
+                estado = "SIN_SALDO_USDT"
+            else:
+                vender_usdt(
+                    portafolio,
+                    precio=precio,
+                    cantidad_usdt=cantidad_usdt,
+                    comision=COMISION_DEMO,
+                )
+
+                operacion = "VENTA_USDT_DEMO"
+                estado = "OPERACION_SIMULADA"
+
+    elif accion == "GRID_DEMO" and isinstance(rango_grid, dict):
+        from app.grid_strategy import ejecutar_grid_demo
+
+        return ejecutar_grid_demo(
+            portafolio=portafolio,
+            precio=precio,
+            limite_inferior=rango_grid["limite_inferior"],
+            limite_superior=rango_grid["limite_superior"],
+            nivel_compra=rango_grid["nivel_compra"],
+            nivel_venta=rango_grid["nivel_venta"],
+        )
 
     else:
         operacion = "NINGUNA"
