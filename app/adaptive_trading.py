@@ -145,7 +145,7 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), 
             cantidad_usdt = min(valor_usdt_a_vender / precio, valoracion["usdt"])
             if aplicar_filtros:
                 cantidad_usdt = (cantidad_usdt / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size
-            if valor_usdt_a_vender < MINIMO_REBALANCEO_COP or (aplicar_filtros and (cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional)):
+            if cantidad_usdt * precio_venta < MINIMO_REBALANCEO_COP or (aplicar_filtros and (cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional)):
                 estado = "IMPORTE_INFERIOR_REGLAS_SIMBOLO" if aplicar_filtros and (cantidad_usdt < min_qty or cantidad_usdt * precio_venta < min_notional) else "IMPORTE_INFERIOR_MINIMO"
             elif cantidad_usdt > 0:
                 ultimo = portafolio.get("ultimo_rebalanceo_utc")
@@ -172,7 +172,7 @@ def ejecutar_decision_demo(portafolio, decision, precio, slippage=Decimal("0"), 
             cantidad_cop = min((-diferencia) / divisor, valoracion["cop"])
             cantidad_bruta = (cantidad_cop / precio_compra / step_size).to_integral_value(rounding=ROUND_DOWN) * step_size if aplicar_filtros else cantidad_cop / precio_compra
             notional_compra = cantidad_bruta * precio_compra
-            if cantidad_cop < MINIMO_REBALANCEO_COP or (aplicar_filtros and (cantidad_bruta < min_qty or notional_compra < min_notional)):
+            if cantidad_cop < MINIMO_REBALANCEO_COP or (aplicar_filtros and (cantidad_bruta < min_qty or notional_compra < min_notional or notional_compra < MINIMO_REBALANCEO_COP)):
                 estado = "IMPORTE_INFERIOR_REGLAS_SIMBOLO" if aplicar_filtros and (cantidad_bruta < min_qty or notional_compra < min_notional) else "IMPORTE_INFERIOR_MINIMO"
             elif cantidad_cop > 0:
                 cantidad_cop = notional_compra
