@@ -121,6 +121,7 @@ def comprar_usdt(
     # Preparar el registro antes de modificar el portafolio.
     operacion = {
         "tipo": "COMPRA_USDT",
+        "color": "verde",
         "precio": precio,
         "cop_utilizados": cantidad_cop,
         "usdt_recibidos": usdt_neto,
@@ -190,6 +191,7 @@ def vender_usdt(
     # Preparar el registro antes de modificar el portafolio.
     operacion = {
         "tipo": "VENTA_USDT",
+        "color": "rojo",
         "precio": precio,
         "usdt_utilizados": cantidad_usdt,
         "cop_recibidos": cop_netos,
