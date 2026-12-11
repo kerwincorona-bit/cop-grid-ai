@@ -30,7 +30,7 @@ def analizar_mercado(
     velas = obtener_velas(
         simbolo=simbolo,
         intervalo=intervalo,
-        limite=limite,
+        limite=min(limite + 1, 1000),
     )
 
     if not isinstance(velas, list) or not velas:
@@ -85,10 +85,11 @@ def analizar_mercado(
             "No hay suficientes velas cerradas para analizar"
         )
 
-    cierres = [
-        vela["close"]
-        for vela in velas_cerradas
-    ]
+    cierres = []
+    for vela in velas_cerradas:
+        if "close" not in vela:
+            raise RuntimeError("La vela no contiene precio de cierre")
+        cierres.append(vela["close"])
 
     analisis = clasificar_regimen(cierres)
 
