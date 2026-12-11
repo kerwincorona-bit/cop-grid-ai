@@ -214,3 +214,33 @@ def test_sesion_nueva_no_reutiliza_datos_de_otra_sesion(tmp_path):
 
     assert cargar_portafolio("sesion-anterior", ruta)["cop"] == Decimal("123")
     assert cargar_portafolio("sesion-nueva", ruta)["cop"] == Decimal("500000")
+
+
+def test_render_sin_database_url_no_usa_sqlite(tmp_path, monkeypatch):
+    import app.demo_storage as storage
+    monkeypatch.setenv("RENDER_SERVICE_ID", "srv-test")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="DATABASE_URL es obligatoria"):
+        storage._conectar()
+
+
+
+def test_ciclo_sin_cambios_no_reescribe_portafolio(tmp_path, monkeypatch):
+    import app.demo_storage as storage
+
+    ruta = tmp_path / "sin-cambios.db"
+    inicial = crear_portafolio_demo()
+    ejecutar_sesion_demo("sesion-sin-cambios", inicial, lambda p: {"estado": "ESPERAR"}, ruta)
+
+    def no_debe_guardar(*args, **kwargs):
+        raise AssertionError("No debe reescribir una cartera que no cambió")
+
+    monkeypatch.setattr(storage, "_guardar_en_conexion", no_debe_guardar)
+    resultado = ejecutar_sesion_demo(
+        "sesion-sin-cambios",
+        inicial,
+        lambda p: {"estado": "ESPERAR"},
+        ruta,
+    )
+    assert resultado == {"estado": "ESPERAR"}
+    assert cargar_portafolio("sesion-sin-cambios", ruta) == inicial

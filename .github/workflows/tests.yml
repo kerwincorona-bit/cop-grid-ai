@@ -11,6 +11,22 @@ permissions:
 jobs:
   pruebas:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cop_grid_ai_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cop_grid_ai_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cop_grid_ai_test
 
     steps:
       - name: Descargar codigo
@@ -22,10 +38,13 @@ jobs:
           python-version: "3.12"
 
       - name: Instalar dependencias
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
 
       - name: Ejecutar pruebas
         run: python -m pytest -v
+
+      - name: Probar trabajador gratuito de Cloudflare
+        run: npm test --prefix cloudflare-worker
 
       - name: Construir imagen Docker
         run: docker build --tag cop-grid-ai-demo .
