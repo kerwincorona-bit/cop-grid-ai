@@ -85,7 +85,7 @@ def analizar_mercado(
             "No hay suficientes velas cerradas para analizar"
         )
 
-   cierres = []
+    cierres = []
     for vela in velas_cerradas:
         if "close" not in vela:
             raise RuntimeError("La vela no contiene precio de cierre")
